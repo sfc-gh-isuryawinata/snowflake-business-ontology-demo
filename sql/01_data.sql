@@ -1,0 +1,80 @@
+-- Sample retail data for the Business Ontology demo.
+-- Idempotent: tables are created only if missing and loaded only if empty, so re-running
+-- never changes data that ontology representations already point at. Data is deterministic
+-- (constant RANDOM seeds). For a clean rebuild run sql/99_teardown.sql first.
+
+CREATE DATABASE IF NOT EXISTS ONTOLOGY_DEMO;
+CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.RETAIL;
+USE SCHEMA ONTOLOGY_DEMO.RETAIL;
+
+CREATE TABLE IF NOT EXISTS CUSTOMERS (
+  CUSTOMER_ID INT COMMENT 'Unique customer identifier',
+  CUSTOMER_NAME STRING,
+  SEGMENT STRING COMMENT 'Consumer, SMB or Enterprise',
+  COUNTRY STRING,
+  SIGNUP_DATE DATE
+) COMMENT = 'One row per customer';
+
+CREATE TABLE IF NOT EXISTS PRODUCTS (
+  PRODUCT_ID INT,
+  PRODUCT_NAME STRING,
+  CATEGORY STRING,
+  UNIT_PRICE NUMBER(10,2)
+) COMMENT = 'Product catalog';
+
+CREATE TABLE IF NOT EXISTS ORDERS (
+  ORDER_ID INT,
+  CUSTOMER_ID INT,
+  ORDER_DATE DATE,
+  STATUS STRING COMMENT 'PLACED, SHIPPED, CANCELLED, RETURNED'
+) COMMENT = 'One row per customer order';
+
+CREATE TABLE IF NOT EXISTS ORDER_LINES (
+  ORDER_ID INT,
+  LINE_NO INT,
+  PRODUCT_ID INT,
+  QUANTITY INT,
+  UNIT_PRICE NUMBER(10,2),
+  DISCOUNT_AMOUNT NUMBER(10,2),
+  NET_AMOUNT NUMBER(12,2) COMMENT 'QUANTITY*UNIT_PRICE - DISCOUNT_AMOUNT'
+) COMMENT = 'One row per product line on an order';
+
+INSERT INTO CUSTOMERS
+SELECT SEQ4() + 1, 'Customer ' || (SEQ4() + 1),
+       ARRAY_CONSTRUCT('Consumer','SMB','Enterprise')[UNIFORM(0, 2, RANDOM(11))]::STRING,
+       ARRAY_CONSTRUCT('Singapore','Indonesia','Malaysia','Thailand','Vietnam')[UNIFORM(0, 4, RANDOM(12))]::STRING,
+       DATEADD(day, -UNIFORM(30, 900, RANDOM(13)), '2026-11-01'::DATE)
+FROM TABLE(GENERATOR(ROWCOUNT => 200))
+WHERE NOT EXISTS (SELECT 1 FROM CUSTOMERS);
+
+INSERT INTO PRODUCTS
+SELECT SEQ4() + 1, 'Product ' || (SEQ4() + 1),
+       ARRAY_CONSTRUCT('Electronics','Apparel','Home','Grocery')[UNIFORM(0, 3, RANDOM(21))]::STRING,
+       UNIFORM(5, 500, RANDOM(22))
+FROM TABLE(GENERATOR(ROWCOUNT => 50))
+WHERE NOT EXISTS (SELECT 1 FROM PRODUCTS);
+
+INSERT INTO ORDERS
+SELECT SEQ4() + 1, UNIFORM(1, 200, RANDOM(31)),
+       DATEADD(day, -UNIFORM(0, 365, RANDOM(32)), '2026-11-01'::DATE),
+       ARRAY_CONSTRUCT('PLACED','SHIPPED','SHIPPED','SHIPPED','CANCELLED','RETURNED')[UNIFORM(0, 5, RANDOM(33))]::STRING
+FROM TABLE(GENERATOR(ROWCOUNT => 1000))
+WHERE NOT EXISTS (SELECT 1 FROM ORDERS);
+
+-- 3 lines per order; discount is 0%, 5% or 10% depending on the order.
+INSERT INTO ORDER_LINES
+WITH lines AS (
+  SELECT o.ORDER_ID, l.n AS LINE_NO, p.PRODUCT_ID, 1 + MOD(o.ORDER_ID * 3 + l.n, 5) AS QTY, p.UNIT_PRICE,
+         ROUND((1 + MOD(o.ORDER_ID * 3 + l.n, 5)) * p.UNIT_PRICE * 0.05 * MOD(o.ORDER_ID, 3), 2) AS DISCOUNT
+  FROM ORDERS o
+  CROSS JOIN (SELECT SEQ4() + 1 AS n FROM TABLE(GENERATOR(ROWCOUNT => 3))) l
+  JOIN PRODUCTS p ON p.PRODUCT_ID = MOD(o.ORDER_ID * 7 + l.n, 50) + 1
+)
+SELECT ORDER_ID, LINE_NO, PRODUCT_ID, QTY, UNIT_PRICE, DISCOUNT, QTY * UNIT_PRICE - DISCOUNT
+FROM lines
+WHERE (SELECT COUNT(*) FROM ORDER_LINES) = 0;
+
+-- Order lines carrying their parent order's status (semantic view facts can't read across tables).
+CREATE VIEW IF NOT EXISTS ORDER_LINES_V COMMENT = 'Order lines with parent order status' AS
+SELECT l.*, o.STATUS AS ORDER_STATUS
+FROM ORDER_LINES l JOIN ORDERS o USING (ORDER_ID);
