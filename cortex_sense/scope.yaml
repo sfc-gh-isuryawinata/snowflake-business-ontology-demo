@@ -1,0 +1,37 @@
+business_domain: RETAIL_360
+managing_domain_id: ""   # resolved to the "Retail Core" ontology domain id by scripts/sense.py
+status: active
+warehouse: COMPUTE_WH
+sources:
+  - name: catalog_objects
+    type: snowflake_metadata
+    enabled: true
+    rules:
+      - type: pattern
+        pattern: ONTOLOGY_DEMO.RETAIL.*
+        est_tables: 5
+        user_prompt: "the shared retail order data"
+      - type: pattern
+        pattern: ONTOLOGY_DEMO.FINANCE.*
+        est_tables: 2
+        user_prompt: "finance-owned data"
+      - type: pattern
+        pattern: ONTOLOGY_DEMO.MARKETING.*
+        est_tables: 5
+        user_prompt: "marketing-owned data"
+  - name: semantic_views
+    type: snowflake_content
+    enabled: true
+    rules:
+      - type: pattern
+        pattern: ONTOLOGY_DEMO.ANALYTICS.SALES_SV
+        user_prompt: "the sales semantic view"
+      - type: pattern
+        pattern: ONTOLOGY_DEMO.ANALYTICS.FINANCE_SV
+        user_prompt: "the finance semantic view"
+      - type: pattern
+        pattern: ONTOLOGY_DEMO.ANALYTICS.MARKETING_SV
+        user_prompt: "the marketing semantic view"
+  - name: query_history
+    type: snowflake_metadata
+    enabled: true

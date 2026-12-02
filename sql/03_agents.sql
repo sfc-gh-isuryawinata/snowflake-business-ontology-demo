@@ -1,10 +1,52 @@
--- Cortex Agent that answers from the Retail Sales ontology. Rendered by the Cortex Code
--- business-ontology skill (default analysis-agent instructions, trace on). Safe to re-run:
--- CREATE OR REPLACE keeps the spec in sync with this file. Warehouse is templated by deploy.sh.
+-- Comparison agents. Same model and question, different grounding:
+--   AGENT_SV_ONLY  one Cortex Analyst tool per department semantic view, nothing else
+--   AGENT_BON_SV   Business Ontology search + read-only SQL; discovers each concept's semantic view
+--                  from the ontology at run time. Spec rendered by the Cortex Code business-ontology
+--                  skill (default analysis-agent instructions, all four domains attached, trace on).
+-- The Cortex Sense arm is in sql/05_sense_agent.sql (needs a built Sense context).
+-- CREATE OR REPLACE keeps each agent in sync with this file. <% warehouse %> is set by deploy.sh.
 
-CREATE OR REPLACE AGENT ONTOLOGY_DEMO.RETAIL.RETAIL_SALES_AGENT
-  COMMENT = 'Retail Sales demo agent grounded in the Business Ontology'
-  PROFILE = '{"display_name": "Retail Sales Agent"}'
+CREATE OR REPLACE AGENT ONTOLOGY_DEMO.AGENTS.AGENT_SV_ONLY
+  COMMENT = 'Comparison arm 1: semantic views only'
+  PROFILE = '{"display_name": "Semantic Views only"}'
+  FROM SPECIFICATION $$
+models:
+  orchestration: auto
+instructions:
+  orchestration: |
+    You answer business questions about orders, customers, revenue and campaigns using the semantic
+    view tools you have. Pick the tool or tools whose data fits the question, and answer with numbers.
+  response: |
+    Lead with the direct answer and the key numbers. Say which tool and metric each number came from.
+    Show supporting detail as a compact table.
+tools:
+- tool_spec:
+    type: cortex_analyst_text_to_sql
+    name: sales_analyst
+    description: Sales team semantic view. Revenue, active customers, segments, countries, product categories and order dates.
+- tool_spec:
+    type: cortex_analyst_text_to_sql
+    name: finance_analyst
+    description: Finance team semantic view. Revenue, refunds, active customers, segments, countries and ship dates.
+- tool_spec:
+    type: cortex_analyst_text_to_sql
+    name: marketing_analyst
+    description: Marketing team semantic view. Revenue, active customers, campaigns, channels and engagement.
+tool_resources:
+  sales_analyst:
+    semantic_view: ONTOLOGY_DEMO.ANALYTICS.SALES_SV
+    execution_environment: {type: warehouse, warehouse: <% warehouse %>}
+  finance_analyst:
+    semantic_view: ONTOLOGY_DEMO.ANALYTICS.FINANCE_SV
+    execution_environment: {type: warehouse, warehouse: <% warehouse %>}
+  marketing_analyst:
+    semantic_view: ONTOLOGY_DEMO.ANALYTICS.MARKETING_SV
+    execution_environment: {type: warehouse, warehouse: <% warehouse %>}
+$$;
+
+CREATE OR REPLACE AGENT ONTOLOGY_DEMO.AGENTS.AGENT_BON_SV
+  COMMENT = 'Comparison arm 2: Business Ontology + semantic views'
+  PROFILE = '{"display_name": "Ontology + Semantic Views"}'
   FROM SPECIFICATION $$
 models:
   orchestration: auto
@@ -45,9 +87,9 @@ instructions:
     ## 2. Find and disambiguate the node
     - Search one concept per call, using its plain name (e.g. "net revenue"), not a sentence or a list of terms.
       Search each business term in the question separately.
-    - Match results by name or synonym. Prefer the domain(s) of your primary data (Retail Sales);
+    - Match results by name or synonym. Prefer the domain(s) of your primary data (Retail Core, Sales, Finance, Marketing);
       nodes in other domains are candidates only when the question is about their area.
-    - This agent is scoped to Retail Sales. This rule replaces the line above for search results: keep only search results whose domain is one of them, or under one (its Domain path starts with that name and a dot), and discard the rest even when the name matches; they belong to other teams' ontologies.
+    - This agent is scoped to Retail Core, Sales, Finance, Marketing. This rule replaces the line above for search results: keep only search results whose domain is one of them, or under one (its Domain path starts with that name and a dot), and discard the rest even when the name matches; they belong to other teams' ontologies.
       Pass the domain-qualified name (domain.node) on to every later step.
       An edge you follow in the graph walk may reach a node outside these domains. Read it, and say in the answer that it is outside the agent's domains; don't start new searches there.
     - A term is ambiguous when:

@@ -1,0 +1,46 @@
+{
+  "domain": "Finance",
+  "description": "Definitions owned by Finance. Finance recognizes revenue when goods ship and reports it net of discounts and refunds. These are the definitions used for statutory and board reporting.",
+  "nodes": [
+    {"name": "Revenue", "itemKind": "METRIC",
+     "description": "Finance Revenue (recognized net revenue) is the net amount (after discounts) of Orders that have shipped, recognized on the ship date, minus refunds paid on Returns. PLACED and CANCELLED orders are excluded. This is the official reported revenue. It is not the same as Sales.Revenue (gross bookings at placement) or Marketing.Revenue (attributed to campaigns).",
+     "synonyms": ["Recognized Revenue", "Net Revenue", "Reported Revenue"],
+     "formula": "SUM(ORDER_LINES.NET_AMOUNT) - SUM(RETURNS.REFUND_AMOUNT) WHERE ORDERS.STATUS IN ('SHIPPED','RETURNED') GROUP BY ORDERS.SHIP_DATE",
+     "exclusions": ["PLACED (unshipped) orders", "CANCELLED orders", "refunds on returns"],
+     "formulaSource": "ONTOLOGY_DEMO.ANALYTICS.FINANCE_SV"},
+    {"name": "Active Customer", "itemKind": "METRIC",
+     "description": "A Finance Active Customer is a Customer with recognized revenue (a shipped Order) in the trailing 12 months. It is not the same as Sales.Active Customer (ordered in 90 days) or Marketing.Active Customer (engaged in 30 days).",
+     "synonyms": ["Billable Customer", "Revenue-Generating Customer"],
+     "formula": "COUNT(DISTINCT ORDERS.CUSTOMER_ID) WHERE ORDERS.STATUS IN ('SHIPPED','RETURNED') AND ORDERS.SHIP_DATE >= CURRENT_DATE - 365",
+     "exclusions": ["customers whose only orders are PLACED or CANCELLED"],
+     "formulaSource": "ONTOLOGY_DEMO.ANALYTICS.FINANCE_SV"},
+    {"name": "Refund", "itemKind": "METRIC",
+     "description": "Refund is the amount paid back to Customers on returned Orders (80% of the order's net amount). Refunds reduce Finance.Revenue.",
+     "synonyms": ["Refunds", "Returns Amount"],
+     "formula": "SUM(RETURNS.REFUND_AMOUNT) GROUP BY RETURNS.RETURN_DATE",
+     "formulaSource": "ONTOLOGY_DEMO.FINANCE.RETURNS"},
+    {"name": "Return", "itemKind": "ENTITY",
+     "description": "A Return is a shipped Order the Customer sent back, with a return date and refund amount.",
+     "synonyms": ["Returned Order"]}
+  ],
+  "relationships": [
+    {"source": "Retail Core.Order Line", "target": "Revenue", "type": "DERIVES"},
+    {"source": "Refund", "target": "Revenue", "type": "DERIVES"},
+    {"source": "Refund", "target": "Return", "type": "MEASURES"},
+    {"source": "Return", "target": "Retail Core.Order", "type": "RELATED_TO"},
+    {"source": "Active Customer", "target": "Retail Core.Customer", "type": "MEASURES"}
+  ],
+  "representations": [
+    {"node": "Revenue", "role": "RELATED_SEMANTIC_VIEW",
+     "ref": {"refType": "SEMANTIC_VIEW", "fqn": "ONTOLOGY_DEMO.ANALYTICS.FINANCE_SV",
+             "subObjectType": "METRIC", "entityQualifier": "RECOGNIZED", "subObjectName": "REVENUE"}},
+    {"node": "Active Customer", "role": "RELATED_SEMANTIC_VIEW",
+     "ref": {"refType": "SEMANTIC_VIEW", "fqn": "ONTOLOGY_DEMO.ANALYTICS.FINANCE_SV",
+             "subObjectType": "METRIC", "entityQualifier": "RECOGNIZED", "subObjectName": "ACTIVE_CUSTOMERS"}},
+    {"node": "Refund", "role": "RELATED_SEMANTIC_VIEW",
+     "ref": {"refType": "SEMANTIC_VIEW", "fqn": "ONTOLOGY_DEMO.ANALYTICS.FINANCE_SV",
+             "subObjectType": "METRIC", "entityQualifier": "RECOGNIZED", "subObjectName": "REFUNDS"}},
+    {"node": "Return", "role": "DESCRIBES",
+     "ref": {"refType": "TABLE", "fqn": "ONTOLOGY_DEMO.FINANCE.RETURNS", "objectName": "RETURNS"}}
+  ]
+}

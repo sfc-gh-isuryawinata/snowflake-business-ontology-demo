@@ -1,93 +1,123 @@
-# Snowflake Business Ontology Demo
+# Snowflake Business Ontology Demo: one word, three meanings
 
-A repeatable, ~10-minute demo of **Business Ontology** in Snowflake. It defines governed business concepts,
-connects them in a graph, links them to the tables and semantic view that implement them, and gives
-end users a Cortex Agent that answers from those governed definitions instead of guessing.
+Sales, Finance and Marketing all say "revenue" and "active customer". Each means something different,
+and each team's semantic view is correct for that team. This demo shows what happens when someone asks
+"what was our revenue?". It compares three groundings side by side in a React app on Snowpark Container
+Services:
 
-> Business Ontology is in private preview and must be enabled on your account. Behaviour may change.
+| Arm | Agent | Grounding |
+| --- | --- | --- |
+| 1 | `AGENT_SV_ONLY` | Cortex Analyst over the three department semantic views |
+| 2 | `AGENT_BON_SV` | Business Ontology: governed definitions decide which semantic view to query |
+| 3 | `AGENT_SENSE_BON_SV` | Cortex Sense context + Business Ontology + semantic views (can also write SQL across departments) |
 
-## What you get
+> Business Ontology and Cortex Sense are preview features and must be enabled on your account. Behaviour may change.
+
+## The story
+| Concept | Sales | Finance | Marketing |
+| --- | --- | --- | --- |
+| **Revenue** | Gross bookings at order placement, before discounts, all but cancelled | Recognized on ship date, net of discounts, minus refunds: **the official reported figure** | Net amount credited to the campaign that acquired the customer |
+| **Active Customer** | Ordered in the last 90 days | Recognized revenue in the trailing 12 months | Engaged with a campaign in the last 30 days (includes non-buyers) |
+
+Expected values (trailing 12 months, identical on every deploy):
+
+| | Sales | Finance | Marketing |
+| --- | --- | --- | --- |
+| Revenue | 3,109,802.00 | 2,532,495.25 | 2,131,955.45 |
+| Active customers | 329 | 400 | 475 |
+
+### Why semantic views alone aren't enough
+Each semantic view (`SALES_SV`, `FINANCE_SV`, `MARKETING_SV`) is right for its own team, and each has a
+metric literally called `REVENUE`. Their comments are terse (`'Revenue'`), as they usually are in real
+estates: every team knows what its own revenue means, so nobody writes it down. A semantic view answers
+the question it was built for. It can't say:
+- which of three `REVENUE` metrics a user means, or which one is official;
+- how concepts relate (Refund reduces Finance revenue; Campaign scopes Marketing revenue);
+- anything that crosses two views (*recognized revenue by acquisition channel*).
+
+The ontology holds those answers once, in one governed place: four domains (`Retail Core` for shared
+entities, plus `Sales`, `Finance` and `Marketing`), 16 nodes, 17 relationships (some cross-domain) and
+17 links to tables, columns and semantic view members.
+
+## What's in the repo
 | Path | Purpose |
 | --- | --- |
-| `sql/01_data.sql` | `ONTOLOGY_DEMO.RETAIL`: 200 customers, 50 products, 1,000 orders, 3,000 order lines (deterministic) |
-| `sql/02_semantic_view.sql` | Semantic view `RETAIL_SALES_SV` with Net Revenue, valid order count and Average Order Value |
-| `ontology/retail_sales.json` | The ontology as data: domain, nodes, relationships and links to data (edit this to change the demo) |
-| `scripts/ontology.py` | Reconciles the live ontology with the JSON (`apply` / `destroy`); Python 3 standard library only |
-| `sql/03_agent.sql` | Cortex Agent `RETAIL_SALES_AGENT`: ontology search + read-only SQL, trace on |
-| `deploy.sh` | One command for all of the above, and for teardown |
-
-### The ontology (domain **Retail Sales**)
-| Node | Kind | Linked to |
-| --- | --- | --- |
-| Customer | Entity | `CUSTOMERS` |
-| Product | Entity | `PRODUCTS` |
-| Order | Entity | `ORDERS`, semantic view entity `ORDERS` |
-| Order Line | Entity | `ORDER_LINES` |
-| Customer Segment | Dimension | `CUSTOMERS.SEGMENT`, semantic view dimension `CUSTOMER_SEGMENT` |
-| Net Revenue | Metric | `ORDER_LINES.NET_AMOUNT`, semantic view metric `NET_REVENUE` |
-| Average Order Value | Metric | semantic view metric `AVERAGE_ORDER_VALUE` |
-
-Relationships: Customer *places* Order · Order HAS_PART Order Line · Order Line RELATED_TO Product ·
-Customer Segment CLASSIFIES Customer · Order Line DERIVES Net Revenue DERIVES Average Order Value ·
-Average Order Value MEASURES Order.
-
-Both metrics carry a governed formula and exclusions (cancelled and returned orders don't count).
-Expected values after a fresh deploy: **Net Revenue 1,459,505.65** and **AOV 2,255.80**.
+| `sql/01_data.sql` | Deterministic sample data: orders, returns, campaigns, leads, engagement (dates relative to deploy day) |
+| `sql/02_semantic_views.sql` | One semantic view per department |
+| `ontology/*.json` | The ontology as code, one file per domain (applied in name order) |
+| `scripts/ontology.py` | Reconciles the live ontology with the JSON (`apply` / `destroy`); standard library only |
+| `sql/03_agents.sql` | Arms 1 and 2. Arm 2's spec is rendered by the Cortex Code `business-ontology` skill |
+| `cortex_sense/scope.yaml`, `scripts/sense.py` | Cortex Sense context `ONTOLOGY_DEMO.SENSE.RETAIL_360` (managing domain: Retail Core) |
+| `sql/05_sense_agent.sql` | Arm 3 |
+| `app/` | React + TypeScript frontend, FastAPI backend, Dockerfile, SPCS spec, `deploy_app.sh` |
+| `sql/06_app.sql` | Service role, grants, compute pool, image repository |
+| `deploy.sh` | One command for everything, plus teardown |
 
 ## Quick start
 Prerequisites:
 - the [Snowflake CLI](https://docs.snowflake.com/en/developer-guide/snowflake-cli/index) (`snow`) and Python 3
-- a role that can create a database and an ontology domain (ACCOUNTADMIN works)
-- Business Ontology enabled on the account
+- for `--with-sense`: PyYAML (`pip install pyyaml`) and `GRANT DATABASE ROLE SNOWFLAKE.CORTEX_SENSE_BUILDER TO ROLE <your role>`
+- for `--with-app`: Docker running
+- a role that can create databases, roles, ontology domains, compute pools and services (ACCOUNTADMIN works)
 
 ```bash
 git clone https://github.com/sfc-gh-isuryawinata/snowflake-business-ontology-demo && cd snowflake-business-ontology-demo
-bash deploy.sh <connection-name> [warehouse]     # warehouse defaults to COMPUTE_WH
+bash deploy.sh <connection>                          # data, semantic views, ontology, arms 1 and 2
+bash deploy.sh <connection> --with-sense             # + Cortex Sense context and arm 3
+bash deploy.sh <connection> --with-app               # + comparison app on SPCS (prints its URL)
+bash deploy.sh <connection> --teardown               # remove everything
 ```
-
-Teardown: `bash deploy.sh <connection-name> --teardown`
+Add `--warehouse <name>` if you don't use `COMPUTE_WH`.
 
 ### Idempotency
 Re-run `deploy.sh` as often as you like:
-- **Data and semantic view** are created only if they're missing, and tables load only when they're empty. Existing links stay valid.
-- **The ontology** is reconciled. `ontology.py apply` reads the live graph and creates only the missing domain, nodes, relationships and links. It approves drafts left by an interrupted run, then reads the graph back to verify. A run that is cut off partway resumes cleanly.
-- **The agent** is `CREATE OR REPLACE`, so it always matches `sql/03_agent.sql`.
+- **Data** — tables are created if missing and loaded only when empty. Semantic views use `IF NOT EXISTS`, so ontology links stay valid.
+- **Ontology** — `ontology.py apply` reads the live graph and creates only missing domains, nodes, relationships and links. It approves drafts left by an interrupted run, then reads the graph back to verify. An interrupted run resumes cleanly.
+- **Cortex Sense** — `sense.py apply` writes the scope and queues a (paid) build only when the stored scope differs from `scope.yaml`. Use `--rebuild` to force one.
+- **Agents and app** — `CREATE OR REPLACE AGENT` keeps the agents in sync with the files. `deploy_app.sh` pushes a new image tag and rolls the service onto it.
 
-Existing nodes are never modified. After editing a description or formula in the JSON, run teardown and then deploy.
+Existing ontology nodes are never modified. After editing a definition in `ontology/*.json`, run teardown, then deploy.
+
+### Running the app locally
+```bash
+cd app/frontend && npm ci && npm run build && cp -r dist ../backend/static
+cd ../backend && pip install -r requirements.txt
+SNOWFLAKE_CONNECTION_NAME=<connection> uvicorn main:app --port 8080   # http://localhost:8080
+```
+For frontend hot reload, run `npm run dev` (it proxies `/api` to port 8080).
+
+## Timing: deploy the day before
+- **Ontology search indexes new nodes and new domain grants asynchronously** (can take hours). Until then,
+  arms 2 and 3 say they can't find a governed definition. They do this correctly, without inventing one.
+- **The Cortex Sense build runs in the background** (minutes to hours). Check it with `python3 scripts/sense.py status -c <conn>`.
 
 ## Running the demo
-**Search can lag.** Ontology search picks up new nodes asynchronously, which can take up to 6 hours. Until then the agent
-correctly says it can't find a governed definition. Deploy the day before you present.
+Open the app URL (Snowflake sign-in) and use the preset questions:
 
-### Story arc
-| # | Capability | What you show |
-| --- | --- | --- |
-| 1 | Governed definitions | One place defines what "Net Revenue" means, with a formula, exclusions and synonyms |
-| 2 | Concept graph | Typed relationships: what an Order is made of, what derives AOV |
-| 3 | Links to data | Each concept points at the table, column or semantic view member that implements it |
-| 4 | Agent grounded in the ontology | Answers use the governed definition and the data linked to it, and the agent shows its trace |
-| 5 | No hallucinated metrics | Ask about an undefined concept and the agent declines instead of inventing one |
+| Question | What to point out |
+| --- | --- |
+| What was our revenue last quarter? | Arm 1 silently picks one team's revenue (in testing it chose Finance, then subtracted refunds a second time). Arm 2 finds three governed definitions, flags Finance's as official and asks. Arm 3 computes all three side by side and refuses to merge them. |
+| How many active customers do we have? | 329, 400 or 475, depending on whose definition you use |
+| What is our official reported revenue for the last 12 months? | Only the ontology knows Finance.Revenue is the reported figure |
+| What drives Finance revenue down? | Arms 2 and 3 walk the graph: Refund → Finance.Revenue, Return → Order |
+| What is recognized revenue by acquisition channel? | Crosses Finance and Marketing. No single semantic view covers it, so arm 3 writes SQL over the tables using the governed formula. |
+| What does 'revenue' mean here? | Definitions straight from the ontology, with synonyms and exclusions |
 
-### Step 1 – Browse the ontology
-Snowsight › **Catalog › Business Ontology › Retail Sales**. Open **Net Revenue** to show the description, synonyms
-(Net Sales, Revenue), formula and exclusions. Switch to the graph view to show the relationships.
+Each column shows a badge for the governed definition the answer names, or *no governed definition named*.
+It also shows the tool trace (searches, ontology reads, SQL) and latency. The strip above the columns
+summarises which arms disclosed their definition.
 
-### Step 2 – Show the links to data
-On **Net Revenue**, show its links to `ORDER_LINES.NET_AMOUNT` and to the `NET_REVENUE` metric in `RETAIL_SALES_SV`.
-Point out that this is the bridge between the business definition and the physical data.
-
-### Step 3 – Ask the agent (Snowsight › AI & ML › Agents › Retail Sales Agent)
-- *"What is AOV?"* returns the governed definition, found through the synonym, without querying data.
-- *"What is Net Revenue by customer segment?"* resolves both concepts, discovers their linked data, queries the semantic view and names the governed concept.
-- *"What drives Average Order Value?"* walks the graph: AOV ← Net Revenue ← Order Line.
-- *"What is our customer churn rate?"* says no governed definition exists and doesn't make one up.
-
-Each answer ends with a **TRACE** listing every search, ontology read and query.
-
-## Notes
-- `sql/03_agent.sql` was rendered by the Cortex Code `business-ontology` skill (default analysis-agent instructions).
-  The agent reads the ontology at run time, so changing the links needs no agent change.
-- On some accounts, relationship provenance isn't recorded and reads as `UNKNOWN`. When the server rejects the
-  provenance argument, `ontology.py` falls back to the short call form.
-- The agent has been exercised with `SNOWFLAKE.CORTEX.DATA_AGENT_RUN`. Ontology search through agents isn't yet
-  validated in Snowflake CoWork, so present it from the Snowsight agent page.
+## Design notes
+- **Why `DATA_AGENT_RUN`, not the agents REST API.** The REST `agent:run` endpoint, the SQL API and CoWork
+  currently return no Business Ontology results. The backend therefore calls `SNOWFLAKE.CORTEX.DATA_AGENT_RUN`
+  over a driver session, using the OAuth token that SPCS mounts at `/snowflake/session/token`.
+- **Owner's rights.** The service runs as `ONTOLOGY_DEMO_APP_ROLE`, so every viewer sees the same answers.
+  That role has READ on the four ontology domains and USAGE on the Sense context, agents and data
+  (`sql/06_app.sql`). To let others open the app, grant their role `USAGE ON SERVICE ONTOLOGY_DEMO.APP.COMPARISON_APP`.
+- **One managing domain per Sense context.** `RETAIL_360` is managed by `Retail Core`. Department
+  definitions reach arm 3 through its `business_ontology` search tool.
+- **App hardening.** Agent text is rendered as Markdown with raw HTML skipped, and the backend sends a
+  strict Content-Security-Policy. No credentials reach the browser. The container runs as a non-root user,
+  and a failing arm is reported in its own column without blanking the page.
+- On some accounts, relationship provenance isn't recorded (reads `UNKNOWN`). `ontology.py` falls back to
+  the short call form when the server rejects the provenance argument.

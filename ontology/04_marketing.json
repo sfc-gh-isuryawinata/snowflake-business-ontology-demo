@@ -1,0 +1,52 @@
+{
+  "domain": "Marketing",
+  "description": "Definitions owned by Marketing. Marketing credits revenue to the campaign that acquired the customer and counts anyone who engages, including leads that never bought.",
+  "nodes": [
+    {"name": "Revenue", "itemKind": "METRIC",
+     "description": "Marketing Revenue (attributed revenue) is the net amount (after discounts) of non-cancelled Orders placed by Customers who were acquired through a Campaign, credited to that acquisition Campaign. Customers not acquired through a campaign contribute nothing. It is not the same as Sales.Revenue (gross bookings) or Finance.Revenue (recognized, net of refunds).",
+     "synonyms": ["Attributed Revenue", "Campaign Revenue", "Marketing-Sourced Revenue"],
+     "formula": "SUM(ORDER_LINES.NET_AMOUNT) WHERE ORDERS.STATUS <> 'CANCELLED' AND LEADS.CUSTOMER_ID = ORDERS.CUSTOMER_ID GROUP BY LEADS.ACQUISITION_CAMPAIGN_ID",
+     "exclusions": ["CANCELLED orders", "customers not acquired through a campaign"],
+     "formulaSource": "ONTOLOGY_DEMO.ANALYTICS.MARKETING_SV"},
+    {"name": "Active Customer", "itemKind": "METRIC",
+     "description": "A Marketing Active Customer is any Lead (customer or not) that engaged with a Campaign (open, click or visit) in the last 30 days. It includes leads that have never bought. It is not the same as Sales.Active Customer (ordered in 90 days) or Finance.Active Customer (12 months of recognized revenue).",
+     "synonyms": ["Engaged Customer", "Engaged Audience"],
+     "formula": "COUNT(DISTINCT CAMPAIGN_TOUCHES.LEAD_ID) WHERE CAMPAIGN_TOUCHES.TOUCH_DATE >= CURRENT_DATE - 30",
+     "exclusions": ["touches older than 30 days"],
+     "formulaSource": "ONTOLOGY_DEMO.ANALYTICS.MARKETING_SV"},
+    {"name": "Campaign", "itemKind": "ENTITY",
+     "description": "A Campaign is a marketing initiative that acquires Leads and drives engagement. Each Campaign runs in one Acquisition Channel.",
+     "synonyms": ["Marketing Campaign"]},
+    {"name": "Lead", "itemKind": "ENTITY",
+     "description": "A Lead is anyone Marketing acquired through a Campaign. A Lead that buys becomes a Retail Core Customer; many Leads never buy.",
+     "synonyms": ["Prospect", "Contact"]},
+    {"name": "Acquisition Channel", "itemKind": "DIMENSION",
+     "description": "Acquisition Channel classifies Campaigns as Email, Paid Search, Social or Affiliate.",
+     "synonyms": ["Channel", "Marketing Channel"]}
+  ],
+  "relationships": [
+    {"source": "Retail Core.Order Line", "target": "Revenue", "type": "DERIVES"},
+    {"source": "Campaign", "target": "Revenue", "type": "SCOPES"},
+    {"source": "Campaign", "target": "Lead", "type": "CUSTOM", "label": "acquires"},
+    {"source": "Lead", "target": "Retail Core.Customer", "type": "RELATED_TO"},
+    {"source": "Acquisition Channel", "target": "Campaign", "type": "CLASSIFIES"},
+    {"source": "Active Customer", "target": "Lead", "type": "MEASURES"}
+  ],
+  "representations": [
+    {"node": "Revenue", "role": "RELATED_SEMANTIC_VIEW",
+     "ref": {"refType": "SEMANTIC_VIEW", "fqn": "ONTOLOGY_DEMO.ANALYTICS.MARKETING_SV",
+             "subObjectType": "METRIC", "entityQualifier": "ATTRIBUTED", "subObjectName": "REVENUE"}},
+    {"node": "Active Customer", "role": "RELATED_SEMANTIC_VIEW",
+     "ref": {"refType": "SEMANTIC_VIEW", "fqn": "ONTOLOGY_DEMO.ANALYTICS.MARKETING_SV",
+             "subObjectType": "METRIC", "entityQualifier": "ENGAGEMENT", "subObjectName": "ACTIVE_CUSTOMERS"}},
+    {"node": "Campaign", "role": "DESCRIBES",
+     "ref": {"refType": "TABLE", "fqn": "ONTOLOGY_DEMO.MARKETING.CAMPAIGNS", "objectName": "CAMPAIGNS"}},
+    {"node": "Lead", "role": "DESCRIBES",
+     "ref": {"refType": "TABLE", "fqn": "ONTOLOGY_DEMO.MARKETING.LEADS", "objectName": "LEADS"}},
+    {"node": "Acquisition Channel", "role": "DESCRIBES",
+     "ref": {"refType": "COLUMN", "fqn": "ONTOLOGY_DEMO.MARKETING.CAMPAIGNS", "dimensionName": "CHANNEL"}},
+    {"node": "Acquisition Channel", "role": "RELATED_SEMANTIC_VIEW",
+     "ref": {"refType": "SEMANTIC_VIEW", "fqn": "ONTOLOGY_DEMO.ANALYTICS.MARKETING_SV",
+             "subObjectType": "DIMENSION", "entityQualifier": "CAMPAIGNS", "subObjectName": "CHANNEL"}}
+  ]
+}

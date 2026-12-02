@@ -1,0 +1,30 @@
+{
+  "domain": "Sales",
+  "description": "Definitions owned by the Sales team. Sales measures demand at the moment an order is placed.",
+  "nodes": [
+    {"name": "Revenue", "itemKind": "METRIC",
+     "description": "Sales Revenue (gross bookings) is the gross value of every Order at placement: quantity x unit price summed over Order Lines, before discounts, for all orders except CANCELLED, dated by order date. It is not the same as Finance.Revenue (recognized, net of discounts and refunds) or Marketing.Revenue (attributed to campaigns).",
+     "synonyms": ["Bookings", "Gross Bookings", "Sales"],
+     "formula": "SUM(ORDER_LINES.QUANTITY * ORDER_LINES.UNIT_PRICE) WHERE ORDERS.STATUS <> 'CANCELLED' GROUP BY ORDERS.ORDER_DATE",
+     "exclusions": ["CANCELLED orders"],
+     "formulaSource": "ONTOLOGY_DEMO.ANALYTICS.SALES_SV"},
+    {"name": "Active Customer", "itemKind": "METRIC",
+     "description": "A Sales Active Customer is a Customer who placed at least one non-cancelled Order in the last 90 days. It is not the same as Finance.Active Customer (12 months of recognized revenue) or Marketing.Active Customer (30-day campaign engagement).",
+     "synonyms": ["Active Buyer", "Active Accounts"],
+     "formula": "COUNT(DISTINCT ORDERS.CUSTOMER_ID) WHERE ORDERS.STATUS <> 'CANCELLED' AND ORDERS.ORDER_DATE >= CURRENT_DATE - 90",
+     "exclusions": ["CANCELLED orders", "orders older than 90 days"],
+     "formulaSource": "ONTOLOGY_DEMO.ANALYTICS.SALES_SV"}
+  ],
+  "relationships": [
+    {"source": "Retail Core.Order Line", "target": "Revenue", "type": "DERIVES"},
+    {"source": "Active Customer", "target": "Retail Core.Customer", "type": "MEASURES"}
+  ],
+  "representations": [
+    {"node": "Revenue", "role": "RELATED_SEMANTIC_VIEW",
+     "ref": {"refType": "SEMANTIC_VIEW", "fqn": "ONTOLOGY_DEMO.ANALYTICS.SALES_SV",
+             "subObjectType": "METRIC", "entityQualifier": "LINES", "subObjectName": "REVENUE"}},
+    {"node": "Active Customer", "role": "RELATED_SEMANTIC_VIEW",
+     "ref": {"refType": "SEMANTIC_VIEW", "fqn": "ONTOLOGY_DEMO.ANALYTICS.SALES_SV",
+             "subObjectType": "METRIC", "entityQualifier": "LINES", "subObjectName": "ACTIVE_CUSTOMERS"}}
+  ]
+}

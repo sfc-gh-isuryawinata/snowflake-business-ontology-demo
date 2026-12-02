@@ -1,0 +1,39 @@
+{
+  "domain": "Retail Core",
+  "description": "Shared business entities every department uses: customers, orders, order lines and products. Department-specific metrics live in the Sales, Finance and Marketing domains.",
+  "nodes": [
+    {"name": "Customer", "itemKind": "ENTITY",
+     "description": "A Customer is an account that has signed up with us and can place Orders. Each Customer belongs to one Customer Segment. Departments count customers differently; see Sales.Active Customer, Finance.Active Customer and Marketing.Active Customer.",
+     "synonyms": ["Account", "Client", "Buyer"]},
+    {"name": "Order", "itemKind": "ENTITY",
+     "description": "An Order is a single purchase placed by one Customer on an order date. It has a status (PLACED, SHIPPED, CANCELLED, RETURNED) and a ship date once shipped. An Order has one or more Order Lines.",
+     "synonyms": ["Sales Order", "Purchase"]},
+    {"name": "Order Line", "itemKind": "ENTITY",
+     "description": "An Order Line is one Product on an Order, with quantity, unit price, discount amount, gross amount (quantity x unit price) and net amount (gross minus discount). Every department's Revenue is computed from Order Lines.",
+     "synonyms": ["Line Item"]},
+    {"name": "Product", "itemKind": "ENTITY",
+     "description": "A Product is a sellable catalog item with a list unit price and a category.",
+     "synonyms": ["SKU", "Item"]},
+    {"name": "Customer Segment", "itemKind": "DIMENSION",
+     "description": "Customer Segment classifies Customers as Consumer, SMB or Enterprise.",
+     "synonyms": ["Segment"]}
+  ],
+  "relationships": [
+    {"source": "Order", "target": "Customer", "type": "CUSTOM", "label": "placed by"},
+    {"source": "Order", "target": "Order Line", "type": "HAS_PART"},
+    {"source": "Order Line", "target": "Product", "type": "RELATED_TO"},
+    {"source": "Customer Segment", "target": "Customer", "type": "CLASSIFIES"}
+  ],
+  "representations": [
+    {"node": "Customer", "role": "DESCRIBES",
+     "ref": {"refType": "TABLE", "fqn": "ONTOLOGY_DEMO.RETAIL.CUSTOMERS", "objectName": "CUSTOMERS"}},
+    {"node": "Order", "role": "DESCRIBES",
+     "ref": {"refType": "TABLE", "fqn": "ONTOLOGY_DEMO.RETAIL.ORDERS", "objectName": "ORDERS"}},
+    {"node": "Order Line", "role": "DESCRIBES",
+     "ref": {"refType": "TABLE", "fqn": "ONTOLOGY_DEMO.RETAIL.ORDER_LINES", "objectName": "ORDER_LINES"}},
+    {"node": "Product", "role": "DESCRIBES",
+     "ref": {"refType": "TABLE", "fqn": "ONTOLOGY_DEMO.RETAIL.PRODUCTS", "objectName": "PRODUCTS"}},
+    {"node": "Customer Segment", "role": "DESCRIBES",
+     "ref": {"refType": "COLUMN", "fqn": "ONTOLOGY_DEMO.RETAIL.CUSTOMERS", "dimensionName": "SEGMENT"}}
+  ]
+}
