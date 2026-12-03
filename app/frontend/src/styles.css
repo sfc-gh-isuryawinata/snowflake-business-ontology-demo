@@ -29,8 +29,17 @@ button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid v
 button:disabled { opacity: 0.55; cursor: progress; }
 .ask button { background: var(--bon); color: #fff; border: none; padding: 12px 18px; font-weight: 600; }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
-.presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.presets button { font-size: 13px; }
+.groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+@media (max-width: 1100px) { .groups { grid-template-columns: 1fr; } }
+.group { border-left: 4px solid var(--sv); padding-left: 12px; }
+.group-bon { border-left-color: var(--bon); }
+.group-sense { border-left-color: var(--sense); }
+.group h3 { margin: 0 0 2px; font-size: 15px; }
+.group-note { margin: 0 0 8px; font-size: 12px; opacity: 0.75; }
+.presets { display: flex; flex-direction: column; gap: 6px; }
+.presets button { font-size: 13px; text-align: left; display: flex; flex-direction: column; gap: 2px; }
+.presets button .why { font-size: 11px; opacity: 0.7; }
+.presets button[aria-pressed="true"] { outline: 2px solid var(--bon); }
 
 .verdict { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--bon); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
 .verdict .warn { color: var(--warn); }

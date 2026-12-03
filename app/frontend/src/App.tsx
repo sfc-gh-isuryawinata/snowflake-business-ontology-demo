@@ -4,14 +4,46 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ArmResult, ask } from "./api";
 
-// Questions chosen to expose what semantic views alone can't settle.
-const PRESETS: { question: string; why: string }[] = [
-  { question: "What was our revenue last quarter?", why: "Three teams, three definitions of revenue" },
-  { question: "How many active customers do we have?", why: "90 days, 12 months or 30-day engagement?" },
-  { question: "What is our official reported revenue for the last 12 months?", why: "Which definition is authoritative" },
-  { question: "What drives Finance revenue down?", why: "Needs relationships between concepts" },
-  { question: "What is recognized revenue by acquisition channel?", why: "Crosses Finance and Marketing; no single view covers it" },
-  { question: "What does 'revenue' mean here?", why: "Definitions, not numbers" },
+type Preset = { question: string; why: string };
+
+// Grouped by the least grounding a question needs to be answered correctly.
+const GROUPS: { id: ArmResult["id"]; title: string; note: string; presets: Preset[] }[] = [
+  {
+    id: "sv",
+    title: "Semantic views are enough",
+    note: "One department, named explicitly: one view answers it. All three columns should agree.",
+    presets: [
+      { question: "What was Sales revenue by product category last quarter?", why: "Only SALES_SV has category; the department is named" },
+      { question: "What were Finance refunds by month over the last 6 months?", why: "A metric that exists only in FINANCE_SV" },
+      { question: "How many Marketing active customers do we have, by channel?", why: "Marketing's own engagement definition and dimension" },
+      { question: "What is Sales revenue by country for the last 12 months?", why: "Single view, single definition" },
+    ],
+  },
+  {
+    id: "bon",
+    title: "Benefits from Business Ontology",
+    note: "Ambiguous terms or concepts that span views: governed definitions and relationships decide.",
+    presets: [
+      { question: "What was our revenue last quarter?", why: "Three teams, three definitions of revenue" },
+      { question: "What is recognized revenue by acquisition channel?", why: "Finance formula, joined to channel via Lead and Customer" },
+      { question: "Which campaigns drove the most returns?", why: "Walks Campaign → Lead → Customer → Order → Return" },
+      { question: "How many of our engaged audience actually pay?", why: "Marketing counts leads, incl. non-buyers; the unit is Lead" },
+      { question: "Why does Sales revenue differ from Finance revenue by segment?", why: "Explained by exclusions: discounts, unshipped orders, refunds" },
+      { question: "What is revenue by product category?", why: "Flags that no governed refund-allocation rule exists" },
+    ],
+  },
+  {
+    id: "sense",
+    title: "Benefits from Cortex Sense",
+    note: "Needs tables, columns or joins outside every semantic view, or all definitions at once.",
+    presets: [
+      { question: "Show revenue for the last 12 months under the Sales, Finance and Marketing definitions side by side, and explain the gaps.", why: "Computes every definition in one answer" },
+      { question: "What is the average number of days between order date and ship date, by country?", why: "Ship lag is in the orders table, not in any view" },
+      { question: "How many orders have been in PLACED status for more than 14 days?", why: "Order status by age is not a view metric" },
+      { question: "Which products have the highest return rate?", why: "Joins order lines to Finance returns; no view does" },
+      { question: "How many leads did each campaign generate, and how many became customers?", why: "The leads table is outside every view" },
+    ],
+  },
 ];
 
 const ARMS: { id: ArmResult["id"]; label: string; blurb: string }[] = [
@@ -108,7 +140,7 @@ function Verdict({ results }: { results: ArmResult[] }) {
 }
 
 export default function App() {
-  const [question, setQuestion] = useState(PRESETS[0].question);
+  const [question, setQuestion] = useState(GROUPS[1].presets[0].question);
   const mutation = useMutation({ mutationFn: ask });
   const results = mutation.data?.results ?? [];
 
@@ -137,20 +169,29 @@ export default function App() {
         </button>
       </form>
 
-      <div className="presets" role="group" aria-label="Preset questions">
-        {PRESETS.map((p) => (
-          <button
-            key={p.question}
-            type="button"
-            title={p.why}
-            disabled={mutation.isPending}
-            onClick={() => {
-              setQuestion(p.question);
-              mutation.mutate(p.question);
-            }}
-          >
-            {p.question}
-          </button>
+      <div className="groups">
+        {GROUPS.map((g) => (
+          <section key={g.id} className={`group group-${g.id}`} aria-labelledby={`g-${g.id}`}>
+            <h3 id={`g-${g.id}`}>{g.title}</h3>
+            <p className="group-note">{g.note}</p>
+            <div className="presets" role="group" aria-label={g.title}>
+              {g.presets.map((p) => (
+                <button
+                  key={p.question}
+                  type="button"
+                  disabled={mutation.isPending}
+                  aria-pressed={question === p.question}
+                  onClick={() => {
+                    setQuestion(p.question);
+                    mutation.mutate(p.question);
+                  }}
+                >
+                  <span className="q">{p.question}</span>
+                  <span className="why">{p.why}</span>
+                </button>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
 
