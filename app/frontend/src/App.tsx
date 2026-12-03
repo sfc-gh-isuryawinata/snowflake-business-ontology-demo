@@ -15,9 +15,9 @@ const PRESETS: { question: string; why: string }[] = [
 ];
 
 const ARMS: { id: ArmResult["id"]; label: string; blurb: string }[] = [
-  { id: "sv", label: "Semantic Views only", blurb: "Cortex Analyst over Sales, Finance and Marketing views" },
-  { id: "bon", label: "Ontology + Semantic Views", blurb: "Governed definitions pick the view to query" },
-  { id: "sense", label: "Cortex Sense + Ontology + SVs", blurb: "Adds indexed tables, query history and SQL" },
+  { id: "sv", label: "Semantic Views only", blurb: "Tools: 3 Cortex Analyst tools, one per department semantic view" },
+  { id: "bon", label: "Ontology + Semantic Views", blurb: "Tools: ontology search + SQL. No Analyst tool: the governed term's link picks the semantic view, queried via SEMANTIC_VIEW()" },
+  { id: "sense", label: "Cortex Sense + Ontology + SVs", blurb: "Tools: Cortex Sense + ontology search. The semantic views are in the Sense context's scope, not attached as tools" },
 ];
 
 const ONTOLOGY_TOOLS = new Set(["business_ontology"]);

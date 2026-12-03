@@ -45,7 +45,7 @@ tool_resources:
 $$;
 
 CREATE OR REPLACE AGENT ONTOLOGY_DEMO.AGENTS.AGENT_BON_SV
-  COMMENT = 'Comparison arm 2: Business Ontology + semantic views'
+  COMMENT = 'Comparison arm 2: Business Ontology + semantic views. No Cortex Analyst tool by design: ontology links choose the SV, queried with SEMANTIC_VIEW() via system_execute_sql'
   PROFILE = '{"display_name": "Ontology + Semantic Views"}'
   FROM SPECIFICATION $$
 models:

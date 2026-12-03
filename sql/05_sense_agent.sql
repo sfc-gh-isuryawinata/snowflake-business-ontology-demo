@@ -6,7 +6,7 @@
 -- CREATE OR REPLACE keeps the agent in sync with this file. <% warehouse %> is set by deploy.sh.
 
 CREATE OR REPLACE AGENT ONTOLOGY_DEMO.AGENTS.AGENT_SENSE_BON_SV
-  COMMENT = 'Comparison arm 3: Cortex Sense + Business Ontology + semantic views'
+  COMMENT = 'Comparison arm 3: Cortex Sense + Business Ontology + semantic views. SVs reach the agent through the Sense context scope, not as Analyst tools'
   PROFILE = '{"display_name": "Cortex Sense + Ontology + Semantic Views"}'
   FROM SPECIFICATION $$
 models:

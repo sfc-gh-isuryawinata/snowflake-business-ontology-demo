@@ -122,6 +122,14 @@ It also shows the tool trace (searches, ontology reads, SQL) and latency. The st
 summarises which arms disclosed their definition.
 
 ## Design notes
+- **Why the ontology agents have no semantic view tools.** In Snowsight, `AGENT_BON_SV` and
+  `AGENT_SENSE_BON_SV` list no Cortex Analyst tool. That is deliberate. With the three Analyst tools
+  attached, the agent can skip the ontology and pick a view itself, which is exactly what
+  `AGENT_SV_ONLY` does. Instead, `AGENT_BON_SV` finds the governed term with ontology search, follows
+  its link to one semantic view metric and runs `SELECT ... FROM SEMANTIC_VIEW(<fqn> METRICS ...)`
+  with the built-in SQL tool. `AGENT_SENSE_BON_SV` gets the views through the Cortex Sense context,
+  whose scope includes them (`cortex_sense/scope.yaml`). The app's tool trace shows the
+  `SEMANTIC_VIEW(...)` SQL each one ran.
 - **Why `DATA_AGENT_RUN`, not the agents REST API.** The REST `agent:run` endpoint, the SQL API and CoWork
   currently return no Business Ontology results. The backend therefore calls `SNOWFLAKE.CORTEX.DATA_AGENT_RUN`
   over a driver session, using the OAuth token Snowflake App Runtime mounts at `/snowflake/session/token`.
