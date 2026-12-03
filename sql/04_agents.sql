@@ -3,7 +3,7 @@
 --   AGENT_BON_SV   Business Ontology search + read-only SQL; discovers each concept's semantic view
 --                  from the ontology at run time. Spec rendered by the Cortex Code business-ontology
 --                  skill (default analysis-agent instructions, all four domains attached, trace on).
--- The Cortex Sense arm is in sql/05_sense_agent.sql (needs a built Sense context).
+-- Deploy step 4 (step 3 is the ontology, applied by scripts/ontology.py). The Cortex Sense arm is in sql/05_sense_agent.sql (needs a built Sense context).
 -- CREATE OR REPLACE keeps each agent in sync with this file. <% warehouse %> is set by deploy.sh.
 
 CREATE OR REPLACE AGENT ONTOLOGY_DEMO.AGENTS.AGENT_SV_ONLY

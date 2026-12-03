@@ -7,38 +7,34 @@
 Each JSON file is one domain. Files are applied in name order (01_retail_core first), so a domain
 can reference nodes of an earlier one as "Domain.Node"; a bare name means "this domain".
 
+In a Snowsight Workspace notebook, call the functions with the active session instead:
+
+    import ontology; ontology.apply_all(); ontology.destroy_all()
+
 `apply` is idempotent: it reads the live ontology first and only writes the domains, nodes,
 relationships and representations that are missing. Nodes left as drafts by an interrupted run
 are approved. Existing nodes are never modified, so after editing a description or formula in the
 JSON, run `destroy` then `apply`.
 
-Uses the Snowflake CLI (`snow sql`) and the standard library only.
+Standard library only; SQL runs through scripts/sfexec.py (Snowpark session or `snow sql`).
 """
 import argparse
 import json
 import pathlib
-import subprocess
 import sys
+
+from sfexec import Runner
 
 SPEC_DIR = pathlib.Path(__file__).resolve().parent.parent / "ontology"
 
 
 class Ontology:
-    def __init__(self, connection):
-        self.connection = connection
+    def __init__(self, connection=None, session=None):
+        self.runner = Runner(connection, session)
 
     def call(self, sql, check=True):
         """Run one statement returning a single SYSTEM$ JSON value; return it parsed."""
-        proc = subprocess.run(
-            ["snow", "sql", "-c", self.connection, "--format", "json", "-q", sql],
-            capture_output=True, text=True,
-        )
-        if proc.returncode != 0:
-            raise RuntimeError((proc.stderr or proc.stdout).strip())
-        rows = json.loads(proc.stdout)
-        while isinstance(rows, list) and rows and isinstance(rows[0], list):
-            rows = rows[-1]  # multi-statement output nests lists; keep the last
-        value = json.loads(next(iter(rows[0].values())))
+        value = self.runner.json(sql)
         if check and value.get("error"):
             raise RuntimeError(value.get("errorMessage", value))
         return value
@@ -204,13 +200,23 @@ def destroy(db, specs):
         print(f"- domain {name}")
 
 
+def apply_all(connection=None, session=None):
+    """Create whatever is missing (Workspace: no arguments uses the active session)."""
+    apply(Ontology(connection, session), load_specs())
+
+
+def destroy_all(connection=None, session=None):
+    """Remove every demo domain and everything in it."""
+    destroy(Ontology(connection, session), load_specs())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=["apply", "destroy"])
     parser.add_argument("-c", "--connection", required=True, help="snow CLI connection name")
     args = parser.parse_args()
     try:
-        (apply if args.action == "apply" else destroy)(Ontology(args.connection), load_specs())
+        (apply_all if args.action == "apply" else destroy_all)(args.connection)
     except RuntimeError as err:
         sys.exit(f"error: {err}")
 

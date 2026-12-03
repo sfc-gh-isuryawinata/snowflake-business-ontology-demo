@@ -45,12 +45,15 @@ entities, plus `Sales`, `Finance` and `Marketing`), 16 nodes, 17 relationships (
 | `sql/01_data.sql` | Deterministic sample data: orders, returns, campaigns, leads, engagement (dates relative to deploy day) |
 | `sql/02_semantic_views.sql` | One semantic view per department |
 | `ontology/*.json` | The ontology as code, one file per domain (applied in name order) |
+| `scripts/demo.py` | Every deploy and teardown step except the Docker-built app; used by `deploy.sh` and the Workspace notebook |
 | `scripts/ontology.py` | Reconciles the live ontology with the JSON (`apply` / `destroy`); standard library only |
-| `sql/03_agents.sql` | Arms 1 and 2. Arm 2's spec is rendered by the Cortex Code `business-ontology` skill |
+| `scripts/sfexec.py` | Runs SQL through the active Snowpark session (Workspace) or the `snow` CLI (local) |
+| `sql/04_agents.sql` | Arms 1 and 2. Arm 2's spec is rendered by the Cortex Code `business-ontology` skill. (Step 3, the ontology, has no SQL file.) |
 | `cortex_sense/scope.yaml`, `scripts/sense.py` | Cortex Sense context `ONTOLOGY_DEMO.SENSE.RETAIL_360` (managing domain: Retail Core) |
 | `sql/05_sense_agent.sql` | Arm 3 |
 | `app/` | React + TypeScript frontend, FastAPI backend, Dockerfile, SPCS spec, `deploy_app.sh` |
 | `sql/06_app.sql` | Service role, grants, compute pool, image repository |
+| `workspace/deploy_and_teardown.ipynb` | Deploy and teardown from a Snowsight Workspace, without the CLI |
 | `deploy.sh` | One command for everything, plus teardown |
 
 ## Quick start
@@ -68,6 +71,17 @@ bash deploy.sh <connection> --with-app               # + comparison app on SPCS 
 bash deploy.sh <connection> --teardown               # remove everything
 ```
 Add `--warehouse <name>` if you don't use `COMPUTE_WH`.
+
+**Tear down with `--teardown` (or the notebook's teardown cell), never by running `sql/99_teardown.sql` alone.**
+Dropping the database by itself takes the app service, agents and Sense context data with it, but leaves the
+ontology domains and the Sense context registration behind.
+
+### From a Snowsight Workspace (no CLI)
+Create a Git-backed workspace from this repo (**Projects » Workspaces » From Git repository**), open
+`workspace/deploy_and_teardown.ipynb` and run it. The notebook calls `scripts/demo.py` with its own Snowpark
+session, so it covers everything except the comparison app, which needs Docker. Its teardown cell removes the
+app as well. Run it as a role that can create databases, ontology domains and agents. For Cortex Sense, the
+role also needs `SNOWFLAKE.CORTEX_SENSE_BUILDER` and the notebook needs PyYAML (the first cell checks).
 
 ### Idempotency
 Re-run `deploy.sh` as often as you like:
