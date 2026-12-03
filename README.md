@@ -45,14 +45,14 @@ entities, plus `Sales`, `Finance` and `Marketing`), 16 nodes, 17 relationships (
 | `sql/01_data.sql` | Deterministic sample data: orders, returns, campaigns, leads, engagement (dates relative to deploy day) |
 | `sql/02_semantic_views.sql` | One semantic view per department |
 | `ontology/*.json` | The ontology as code, one file per domain (applied in name order) |
-| `scripts/demo.py` | Every deploy and teardown step except the Docker-built app; used by `deploy.sh` and the Workspace notebook |
+| `scripts/demo.py` | Every deploy and teardown step except the comparison app; used by `deploy.sh` and the Workspace notebook |
 | `scripts/ontology.py` | Reconciles the live ontology with the JSON (`apply` / `destroy`); standard library only |
 | `scripts/sfexec.py` | Runs SQL through the active Snowpark session (Workspace) or the `snow` CLI (local) |
 | `sql/04_agents.sql` | Arms 1 and 2. Arm 2's spec is rendered by the Cortex Code `business-ontology` skill. (Step 3, the ontology, has no SQL file.) |
 | `cortex_sense/scope.yaml`, `scripts/sense.py` | Cortex Sense context `ONTOLOGY_DEMO.SENSE.RETAIL_360` (managing domain: Retail Core) |
 | `sql/05_sense_agent.sql` | Arm 3 |
-| `app/` | React + TypeScript frontend, FastAPI backend, Dockerfile, SPCS spec, `deploy_app.sh` |
-| `sql/06_app.sql` | Service role, grants, compute pool, image repository |
+| `app/` | React + TypeScript frontend, FastAPI backend, `app.yml` (Snowflake App Runtime manifest), `deploy_app.sh` |
+| `sql/06_app.sql` | App role, grants, build network rule + external access integration |
 | `workspace/deploy_and_teardown.ipynb` | Deploy and teardown from a Snowsight Workspace, without the CLI |
 | `deploy.sh` | One command for everything, plus teardown |
 
@@ -60,14 +60,14 @@ entities, plus `Sales`, `Finance` and `Marketing`), 16 nodes, 17 relationships (
 Prerequisites:
 - the [Snowflake CLI](https://docs.snowflake.com/en/developer-guide/snowflake-cli/index) (`snow`) and Python 3
 - for `--with-sense`: PyYAML (`pip install pyyaml`) and `GRANT DATABASE ROLE SNOWFLAKE.CORTEX_SENSE_BUILDER TO ROLE <your role>`
-- for `--with-app`: Docker running
-- a role that can create databases, roles, ontology domains, compute pools and services (ACCOUNTADMIN works)
+- for `--with-app`: Snowflake CLI 3.30+ and an account with serverless App Runtime (`snow app setup --capabilities`); no Docker
+- a role that can create databases, roles, ontology domains, external access integrations and application services (ACCOUNTADMIN works)
 
 ```bash
 git clone https://github.com/sfc-gh-isuryawinata/snowflake-business-ontology-demo && cd snowflake-business-ontology-demo
 bash deploy.sh <connection>                          # data, semantic views, ontology, arms 1 and 2
 bash deploy.sh <connection> --with-sense             # + Cortex Sense context and arm 3
-bash deploy.sh <connection> --with-app               # + comparison app on SPCS (prints its URL)
+bash deploy.sh <connection> --with-app               # + comparison app on Snowflake App Runtime (prints its URL)
 bash deploy.sh <connection> --teardown               # remove everything
 ```
 Add `--warehouse <name>` if you don't use `COMPUTE_WH`.
@@ -79,7 +79,7 @@ ontology domains and the Sense context registration behind.
 ### From a Snowsight Workspace (no CLI)
 Create a Git-backed workspace from this repo (**Projects » Workspaces » From Git repository**), open
 `workspace/deploy_and_teardown.ipynb` and run it. The notebook calls `scripts/demo.py` with its own Snowpark
-session, so it covers everything except the comparison app, which needs Docker. Its teardown cell removes the
+session, so it covers everything except the comparison app, which needs the Snowflake CLI. Its teardown cell removes the
 app as well. Run it as a role that can create databases, ontology domains and agents. For Cortex Sense, the
 role also needs `SNOWFLAKE.CORTEX_SENSE_BUILDER` and the notebook needs PyYAML (the first cell checks).
 
@@ -88,13 +88,13 @@ Re-run `deploy.sh` as often as you like:
 - **Data** — tables are created if missing and loaded only when empty. Semantic views use `IF NOT EXISTS`, so ontology links stay valid.
 - **Ontology** — `ontology.py apply` reads the live graph and creates only missing domains, nodes, relationships and links. It approves drafts left by an interrupted run, then reads the graph back to verify. An interrupted run resumes cleanly.
 - **Cortex Sense** — `sense.py apply` writes the scope and queues a (paid) build only when the stored scope differs from `scope.yaml`. Use `--rebuild` to force one.
-- **Agents and app** — `CREATE OR REPLACE AGENT` keeps the agents in sync with the files. `deploy_app.sh` pushes a new image tag and rolls the service onto it.
+- **Agents and app** — `CREATE OR REPLACE AGENT` keeps the agents in sync with the files. `deploy_app.sh` runs `snow app deploy`, which builds on Snowflake and converges the application service to `app/app.yml`.
 
 Existing ontology nodes are never modified. After editing a definition in `ontology/*.json`, run teardown, then deploy.
 
 ### Running the app locally
 ```bash
-cd app/frontend && npm ci && npm run build && cp -r dist ../backend/static
+cd app/frontend && npm ci && npm run build      # backend serves frontend/dist
 cd ../backend && pip install -r requirements.txt
 SNOWFLAKE_CONNECTION_NAME=<connection> uvicorn main:app --port 8080   # http://localhost:8080
 ```
@@ -124,10 +124,10 @@ summarises which arms disclosed their definition.
 ## Design notes
 - **Why `DATA_AGENT_RUN`, not the agents REST API.** The REST `agent:run` endpoint, the SQL API and CoWork
   currently return no Business Ontology results. The backend therefore calls `SNOWFLAKE.CORTEX.DATA_AGENT_RUN`
-  over a driver session, using the OAuth token that SPCS mounts at `/snowflake/session/token`.
-- **Owner's rights.** The service runs as `ONTOLOGY_DEMO_APP_ROLE`, so every viewer sees the same answers.
+  over a driver session, using the OAuth token Snowflake App Runtime mounts at `/snowflake/session/token`.
+- **Owner's rights.** The app runs as `ONTOLOGY_DEMO_APP_ROLE` (`deploy_app.sh` deploys as that role, so it owns the service), so every viewer sees the same answers.
   That role has READ on the four ontology domains and USAGE on the Sense context, agents and data
-  (`sql/06_app.sql`). To let others open the app, grant their role `USAGE ON SERVICE ONTOLOGY_DEMO.APP.COMPARISON_APP`.
+  (`sql/06_app.sql`). To let others open the app, grant their role `USAGE ON APPLICATION SERVICE ONTOLOGY_DEMO.APP.COMPARISON_APP`.
 - **One managing domain per Sense context.** `RETAIL_360` is managed by `Retail Core`. Department
   definitions reach arm 3 through its `business_ontology` search tool.
 - **App hardening.** Agent text is rendered as Markdown with raw HTML skipped, and the backend sends a

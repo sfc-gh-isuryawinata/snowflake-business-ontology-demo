@@ -4,11 +4,11 @@
 #   bash deploy.sh <connection> [options]
 #     --warehouse <name>   warehouse for agents, Sense build and app (default COMPUTE_WH)
 #     --with-sense         Cortex Sense context + third agent (needs SNOWFLAKE.CORTEX_SENSE_BUILDER, PyYAML)
-#     --with-app           comparison app on Snowpark Container Services (needs Docker; implies --with-sense)
+#     --with-app           comparison app on Snowflake App Runtime (snow CLI >= 3.30; implies --with-sense)
 #     --teardown           remove everything this repo creates
 #
 # The steps live in scripts/demo.py, which a Snowsight Workspace notebook can also run
-# (see workspace/deploy_and_teardown.ipynb). This wrapper adds the Docker-built app.
+# (see workspace/deploy_and_teardown.ipynb). This wrapper adds the App Runtime app.
 set -euo pipefail
 cd "$(dirname "$0")"
 

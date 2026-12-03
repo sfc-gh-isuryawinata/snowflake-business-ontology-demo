@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deploy or tear down the demo (everything except the Docker-built app).
+"""Deploy or tear down the demo (everything except the comparison app).
 
     python3 scripts/demo.py deploy   -c <connection> [--warehouse WH] [--with-sense]
     python3 scripts/demo.py teardown -c <connection> [--with-sense]
@@ -10,8 +10,8 @@ In a Snowsight Workspace notebook (active session, no connection needed):
     demo.deploy(warehouse="COMPUTE_WH", with_sense=True)
     demo.teardown()
 
-Every step is idempotent; see README "Idempotency". The comparison app needs Docker, so it is deployed
-separately with app/deploy_app.sh (deploy.sh --with-app runs both).
+Every step is idempotent; see README "Idempotency". The comparison app deploys with the Snowflake CLI
+(snow app deploy), so it is deployed separately with app/deploy_app.sh (deploy.sh --with-app runs both).
 """
 import argparse
 import pathlib
@@ -45,9 +45,9 @@ def deploy(connection=None, warehouse="COMPUTE_WH", with_sense=False, session=No
 def teardown(connection=None, with_sense=None, session=None):
     """Remove everything. with_sense=None tries the Sense context and only warns if this role can't."""
     db = Runner(connection, session)
-    print("==> Comparison app (service, compute pool, role)")
-    for stmt in ("DROP SERVICE IF EXISTS ONTOLOGY_DEMO.APP.COMPARISON_APP",
-                 "DROP COMPUTE POOL IF EXISTS ONTOLOGY_DEMO_POOL",
+    print("==> Comparison app (application service, build EAI, role)")
+    for stmt in ("DROP APPLICATION SERVICE IF EXISTS ONTOLOGY_DEMO.APP.COMPARISON_APP",
+                 "DROP EXTERNAL ACCESS INTEGRATION IF EXISTS ONTOLOGY_DEMO_BUILD_EAI",
                  "DROP ROLE IF EXISTS ONTOLOGY_DEMO_APP_ROLE"):
         try:
             db.value(stmt)

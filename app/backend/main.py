@@ -3,8 +3,8 @@
 Agents are called with SNOWFLAKE.CORTEX.DATA_AGENT_RUN over a Snowflake driver session, not the
 agents REST endpoint: today the REST/SQL-API path returns no Business Ontology results.
 
-Inside Snowpark Container Services the session uses the OAuth token SPCS mounts at
-/snowflake/session/token (owner's rights: the service role). Locally it uses a named connection from
+On Snowflake App Runtime the session uses the OAuth token mounted at /snowflake/session/token
+(owner's rights: app.yml execute_as_role). Locally it uses a named connection from
 ~/.snowflake/connections.toml (SNOWFLAKE_CONNECTION_NAME).
 """
 import json
@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 TOKEN_PATH = Path("/snowflake/session/token")
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+STATIC_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"  # built on the SAR builder
 WAREHOUSE = os.getenv("SNOWFLAKE_WAREHOUSE", "COMPUTE_WH")
 AGENT_TIMEOUT_S = int(os.getenv("AGENT_TIMEOUT_S", "240"))
 
@@ -43,13 +43,16 @@ app = FastAPI(title="Ontology comparison", docs_url=None, redoc_url=None)
 
 def connect():
     if TOKEN_PATH.exists():
+        optional = {k: os.environ[v] for k, v in (
+            ("database", "SNOWFLAKE_DATABASE"), ("schema", "SNOWFLAKE_SCHEMA"),
+            ("protocol", "SNOWFLAKE_PROTOCOL"), ("port", "SNOWFLAKE_PORT")) if os.environ.get(v)}
         return snowflake.connector.connect(
             host=os.environ["SNOWFLAKE_HOST"],
             account=os.environ["SNOWFLAKE_ACCOUNT"],
             authenticator="oauth",
-            token=TOKEN_PATH.read_text(),  # re-read per connection: SPCS rotates it
+            token_file_path=str(TOKEN_PATH),  # re-read on each connect, so rotation is picked up
             warehouse=WAREHOUSE,
-            client_session_keep_alive=False,
+            **optional,
         )
     # Local dev: one cached connection, so browser-based sign-in happens once, not per request.
     global _local

@@ -16,7 +16,7 @@ CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.MARKETING  COMMENT = 'Marketing-owned 
 CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.ANALYTICS  COMMENT = 'One semantic view per department';
 CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.AGENTS     COMMENT = 'Comparison agents';
 CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.SENSE      COMMENT = 'Cortex Sense context storage';
-CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.APP        COMMENT = 'Comparison app (SPCS)';
+CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.APP        COMMENT = 'Comparison app (Snowflake App Runtime)';
 
 -- ---------------------------------------------------------------- Retail Core
 CREATE TABLE IF NOT EXISTS ONTOLOGY_DEMO.RETAIL.CUSTOMERS (

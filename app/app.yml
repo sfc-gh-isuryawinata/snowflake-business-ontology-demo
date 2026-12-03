@@ -1,0 +1,40 @@
+version: 2
+runtime: python
+# Python on Snowflake App Runtime runs only on serverless. Write-once: changing it means dropping the service.
+compute_resource: SERVERLESS
+
+name: COMPARISON_APP
+database: ONTOLOGY_DEMO
+schema: APP
+query_warehouse: COMPUTE_WH
+build_eai: ONTOLOGY_DEMO_BUILD_EAI      # PyPI + npm egress for the builder; created by sql/06_app.sql
+# Owner's rights run as the owning role: app/deploy_app.sh deploys as ONTOLOGY_DEMO_APP_ROLE.
+# (execute_as_role is only supported in personal databases.)
+
+label: Ontology grounding comparison
+description: One question, three agents - Semantic Views only, Business Ontology + SVs, Cortex Sense + Ontology + SVs.
+
+environment_variables:
+  - {name: SNOWFLAKE_WAREHOUSE, value: COMPUTE_WH}
+
+ignore:
+  - .env*
+  - .venv
+  - node_modules
+  - .python_packages
+  - __pycache__
+  - dist
+  - build
+  - output
+  - deploy_app.sh
+
+install:
+  commands:
+    - ["npm", "--prefix", "frontend", "ci", "--include=dev"]
+    - ["pip", "install", "--target", ".python_packages", "-r", "backend/requirements.txt"]
+build:
+  commands:
+    - ["npm", "--prefix", "frontend", "run", "build"]
+    - ["rm", "-rf", "frontend/node_modules"]
+run:
+  command: ['P="$(pwd)"; PYTHONPATH="${P%/}/.python_packages" exec python -m uvicorn --app-dir backend main:app --host 0.0.0.0 --port "${PORT:-8080}"']

@@ -2,5 +2,6 @@ __pycache__/
 .DS_Store
 node_modules/
 app/frontend/dist/
-app/backend/static/
+app/.python_packages/
+app/output/
 *.tsbuildinfo

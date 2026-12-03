@@ -1,27 +1,31 @@
--- Comparison app on Snowpark Container Services. Idempotent; run by app/deploy_app.sh.
+-- Comparison app on Snowflake App Runtime (serverless). Idempotent; run by app/deploy_app.sh.
 --
--- The service runs with owner's rights as ONTOLOGY_DEMO_APP_ROLE, so every viewer sees the same answers
--- and the role needs read access to everything the three agents touch. Ontology search applies a new
--- domain grant only after the domain is re-indexed (can take hours), so the ontology columns may
--- report "no definition found" for a while after the first deploy.
+-- The app runs with owner's rights as ONTOLOGY_DEMO_APP_ROLE, so every viewer sees the same answers and
+-- the role needs read access to everything the three agents touch. app/deploy_app.sh deploys AS that
+-- role so it owns the service (execute_as_role only works in personal databases).
+-- Ontology search applies a new domain grant only after the domain is re-indexed (can take hours),
+-- so the ontology columns may report "no definition found" for a while after the first deploy.
 
 USE ROLE ACCOUNTADMIN;
 CREATE ROLE IF NOT EXISTS ONTOLOGY_DEMO_APP_ROLE COMMENT = 'Service role for the ontology comparison app';
 GRANT ROLE ONTOLOGY_DEMO_APP_ROLE TO ROLE ACCOUNTADMIN;
+CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.APP COMMENT = 'Comparison app (Snowflake App Runtime)';
 
--- Compute and image storage
-CREATE COMPUTE POOL IF NOT EXISTS ONTOLOGY_DEMO_POOL
-  MIN_NODES = 1 MAX_NODES = 1 INSTANCE_FAMILY = CPU_X64_XS AUTO_SUSPEND_SECS = 600 AUTO_RESUME = TRUE
-  COMMENT = 'Ontology comparison app';
-CREATE SCHEMA IF NOT EXISTS ONTOLOGY_DEMO.APP COMMENT = 'Comparison app (SPCS)';
-CREATE IMAGE REPOSITORY IF NOT EXISTS ONTOLOGY_DEMO.APP.IMAGES;
+-- Build egress: the builder installs from PyPI and npm
+CREATE NETWORK RULE IF NOT EXISTS ONTOLOGY_DEMO.APP.BUILD_EGRESS
+  MODE = EGRESS TYPE = HOST_PORT
+  VALUE_LIST = ('pypi.org', 'files.pythonhosted.org', 'registry.npmjs.org');
+CREATE EXTERNAL ACCESS INTEGRATION IF NOT EXISTS ONTOLOGY_DEMO_BUILD_EAI
+  ALLOWED_NETWORK_RULES = (ONTOLOGY_DEMO.APP.BUILD_EGRESS) ENABLED = TRUE
+  COMMENT = 'PyPI + npm for the ontology comparison app build';
 
-GRANT USAGE, MONITOR ON COMPUTE POOL ONTOLOGY_DEMO_POOL TO ROLE ONTOLOGY_DEMO_APP_ROLE;
-GRANT READ ON IMAGE REPOSITORY ONTOLOGY_DEMO.APP.IMAGES TO ROLE ONTOLOGY_DEMO_APP_ROLE;
-GRANT BIND SERVICE ENDPOINT ON ACCOUNT TO ROLE ONTOLOGY_DEMO_APP_ROLE;
 GRANT USAGE ON WAREHOUSE <% warehouse %> TO ROLE ONTOLOGY_DEMO_APP_ROLE;
 GRANT USAGE ON DATABASE ONTOLOGY_DEMO TO ROLE ONTOLOGY_DEMO_APP_ROLE;
-GRANT USAGE, CREATE SERVICE ON SCHEMA ONTOLOGY_DEMO.APP TO ROLE ONTOLOGY_DEMO_APP_ROLE;
+GRANT USAGE ON SCHEMA ONTOLOGY_DEMO.APP TO ROLE ONTOLOGY_DEMO_APP_ROLE;
+-- Deploy (snow app deploy as this role): service, artifact repository, code stage, build egress
+GRANT CREATE APPLICATION SERVICE, CREATE ARTIFACT REPOSITORY, CREATE STAGE
+  ON SCHEMA ONTOLOGY_DEMO.APP TO ROLE ONTOLOGY_DEMO_APP_ROLE;
+GRANT USAGE ON INTEGRATION ONTOLOGY_DEMO_BUILD_EAI TO ROLE ONTOLOGY_DEMO_APP_ROLE;
 
 -- Cortex: agents, Analyst, Cortex Sense
 GRANT DATABASE ROLE SNOWFLAKE.CORTEX_USER TO ROLE ONTOLOGY_DEMO_APP_ROLE;
