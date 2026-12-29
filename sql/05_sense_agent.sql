@@ -1,11 +1,11 @@
 -- Comparison arm 3: Cortex Sense + Business Ontology + semantic views.
--- Needs the Cortex Sense context ONTOLOGY_DEMO.SENSE.RETAIL_360 (cortex_sense/scope.yaml) to be built.
+-- Needs the Cortex Sense context <% db %>.SENSE.RETAIL_360 (cortex_sense/scope.yaml) to be built.
 -- The context covers the tables, the three department semantic views and query history, managed by
 -- the Retail Core ontology domain. A context has one managing domain, so the department definitions
 -- (Sales, Finance, Marketing) come from the business_ontology search tool alongside it.
 -- CREATE OR REPLACE keeps the agent in sync with this file. <% warehouse %> is set by deploy.sh.
 
-CREATE OR REPLACE AGENT ONTOLOGY_DEMO.AGENTS.AGENT_SENSE_BON_SV
+CREATE OR REPLACE AGENT <% db %>.AGENTS.AGENT_SENSE_BON_SV
   COMMENT = 'Comparison arm 3: Cortex Sense + Business Ontology + semantic views. SVs reach the agent through the Sense context scope, not as Analyst tools'
   PROFILE = '{"display_name": "Cortex Sense + Ontology + Semantic Views"}'
   FROM SPECIFICATION $$
@@ -21,7 +21,10 @@ instructions:
 
     Business terms have different governed definitions in different departments. For every business term in
     the question (for example revenue, active customer, customer), also search business_ontology with the
-    term's plain name, one term per call. If the term is defined in more than one domain (Sales, Finance,
+    term's plain name, one term per call. Keep only results under this agent's ontology domain
+    "<% parent %>" (domain path or fully qualified name starting with "<% parent %>."); discard the rest, even
+    when the name matches: other teams and other copies of this demo have their own Sales, Finance and
+    Marketing domains. If the term is defined in more than one of this agent's subdomains (Sales, Finance,
     Marketing), it is ambiguous:
     - If the question names a department, or the context makes one clearly intended, use that domain's
       definition and say which one you used.
@@ -55,7 +58,7 @@ tools:
     name: data_to_chart
 tool_resources:
   retail_360_context:
-    context_name: ONTOLOGY_DEMO.SENSE.RETAIL_360
+    context_name: <% db %>.SENSE.RETAIL_360
     execution_environment:
       type: warehouse
       warehouse: <% warehouse %>

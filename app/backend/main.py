@@ -26,11 +26,13 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"  # bui
 WAREHOUSE = os.getenv("SNOWFLAKE_WAREHOUSE", "COMPUTE_WH")
 AGENT_TIMEOUT_S = int(os.getenv("AGENT_TIMEOUT_S", "240"))
 
+# The copy of the demo this app belongs to (app.yml sets it; see scripts/instance.py).
+DEMO_DATABASE = os.getenv("DEMO_DATABASE", "ONTOLOGY_DEMO")
 ARMS = [
-    {"id": "sv", "label": "Semantic Views only", "agent": "ONTOLOGY_DEMO.AGENTS.AGENT_SV_ONLY"},
-    {"id": "bon", "label": "Business Ontology + Semantic Views", "agent": "ONTOLOGY_DEMO.AGENTS.AGENT_BON_SV"},
+    {"id": "sv", "label": "Semantic Views only", "agent": f"{DEMO_DATABASE}.AGENTS.AGENT_SV_ONLY"},
+    {"id": "bon", "label": "Business Ontology + Semantic Views", "agent": f"{DEMO_DATABASE}.AGENTS.AGENT_BON_SV"},
     {"id": "sense", "label": "Cortex Sense + Ontology + Semantic Views",
-     "agent": "ONTOLOGY_DEMO.AGENTS.AGENT_SENSE_BON_SV"},
+     "agent": f"{DEMO_DATABASE}.AGENTS.AGENT_SENSE_BON_SV"},
 ]
 # Governed definitions an answer can name; used to show which definition each arm disclosed.
 DEFINITION_RE = re.compile(r"\b(Sales|Finance|Marketing|Retail Core)\.(Revenue|Active Customer|Refund|Customer)\b")

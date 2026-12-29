@@ -9,6 +9,8 @@ schema: APP
 query_warehouse: COMPUTE_WH
 build_eai: ONTOLOGY_DEMO_BUILD_EAI      # PyPI + npm egress for the builder; created by sql/06_app.sql
 # Owner's rights run as the owning role: app/deploy_app.sh deploys as ONTOLOGY_DEMO_APP_ROLE.
+# This file is the unnamed copy's manifest. For --instance NAME, app/deploy_app.sh writes a copy with
+# ONTOLOGY_DEMO_<NAME> in every name below and deploys that.
 # (execute_as_role is only supported in personal databases.)
 
 label: Ontology grounding comparison
@@ -16,6 +18,7 @@ description: One question, three agents - Semantic Views only, Business Ontology
 
 environment_variables:
   - {name: SNOWFLAKE_WAREHOUSE, value: COMPUTE_WH}
+  - {name: DEMO_DATABASE, value: ONTOLOGY_DEMO}   # which demo copy's agents to call
 
 ignore:
   - .env*

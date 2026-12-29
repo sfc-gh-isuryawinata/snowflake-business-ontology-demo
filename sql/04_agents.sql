@@ -2,11 +2,12 @@
 --   AGENT_SV_ONLY  one Cortex Analyst tool per department semantic view, nothing else
 --   AGENT_BON_SV   Business Ontology search + read-only SQL; discovers each concept's semantic view
 --                  from the ontology at run time. Spec rendered by the Cortex Code business-ontology
---                  skill (default analysis-agent instructions, all four domains attached, trace on).
+--                  skill (default analysis-agent instructions, trace on), scoped to this copy's
+--                  ontology domain <% parent %> and its four subdomains.
 -- Deploy step 4 (step 3 is the ontology, applied by scripts/ontology.py). The Cortex Sense arm is in sql/05_sense_agent.sql (needs a built Sense context).
 -- CREATE OR REPLACE keeps each agent in sync with this file. <% warehouse %> is set by deploy.sh.
 
-CREATE OR REPLACE AGENT ONTOLOGY_DEMO.AGENTS.AGENT_SV_ONLY
+CREATE OR REPLACE AGENT <% db %>.AGENTS.AGENT_SV_ONLY
   COMMENT = 'Comparison arm 1: semantic views only'
   PROFILE = '{"display_name": "Semantic Views only"}'
   FROM SPECIFICATION $$
@@ -34,17 +35,17 @@ tools:
     description: Marketing team semantic view. Revenue, active customers, campaigns, channels and engagement.
 tool_resources:
   sales_analyst:
-    semantic_view: ONTOLOGY_DEMO.ANALYTICS.SALES_SV
+    semantic_view: <% db %>.ANALYTICS.SALES_SV
     execution_environment: {type: warehouse, warehouse: <% warehouse %>}
   finance_analyst:
-    semantic_view: ONTOLOGY_DEMO.ANALYTICS.FINANCE_SV
+    semantic_view: <% db %>.ANALYTICS.FINANCE_SV
     execution_environment: {type: warehouse, warehouse: <% warehouse %>}
   marketing_analyst:
-    semantic_view: ONTOLOGY_DEMO.ANALYTICS.MARKETING_SV
+    semantic_view: <% db %>.ANALYTICS.MARKETING_SV
     execution_environment: {type: warehouse, warehouse: <% warehouse %>}
 $$;
 
-CREATE OR REPLACE AGENT ONTOLOGY_DEMO.AGENTS.AGENT_BON_SV
+CREATE OR REPLACE AGENT <% db %>.AGENTS.AGENT_BON_SV
   COMMENT = 'Comparison arm 2: Business Ontology + semantic views. No Cortex Analyst tool by design: ontology links choose the SV, queried with SEMANTIC_VIEW() via system_execute_sql'
   PROFILE = '{"display_name": "Ontology + Semantic Views"}'
   FROM SPECIFICATION $$
@@ -87,13 +88,16 @@ instructions:
     ## 2. Find and disambiguate the node
     - Search one concept per call, using its plain name (e.g. "net revenue"), not a sentence or a list of terms.
       Search each business term in the question separately.
-    - Match results by name or synonym. Prefer the domain(s) of your primary data (Retail Core, Sales, Finance, Marketing);
-      nodes in other domains are candidates only when the question is about their area.
-    - This agent is scoped to Retail Core, Sales, Finance, Marketing. This rule replaces the line above for search results: keep only search results whose domain is one of them, or under one (its Domain path starts with that name and a dot), and discard the rest even when the name matches; they belong to other teams' ontologies.
-      Pass the domain-qualified name (domain.node) on to every later step.
+    - Match results by name or synonym. This agent is scoped to the ontology domain "<% parent %>" and its
+      subdomains (Retail Core, Sales, Finance, Marketing). Keep only search results whose domain is under it:
+      its domain path or fully qualified name starts with "<% parent %>." (for example
+      "<% parent %>.Finance"). Discard every other result, even when the name matches: other teams, and other
+      copies of this demo, have their own Retail Core, Sales, Finance and Marketing domains.
+      Pass the fully qualified name (<% parent %>.<subdomain>.<node>) on to every later step. When you list
+      options or name a definition in the answer, you may shorten it to <subdomain>.<node> (e.g. Finance.Revenue).
       An edge you follow in the graph walk may reach a node outside these domains. Read it, and say in the answer that it is outside the agent's domains; don't start new searches there.
     - A term is ambiguous when:
-      (a) the same name exists in several domains;
+      (a) the same name exists in several of this agent's subdomains;
       (b) one word maps to several governed concepts (e.g. "availability", "margin", "revenue");
       (c) a definition says two concepts are distinct, "not the same as" or "unrelated to" each other.
     - Choose by: the user's explicit wording (domain, area, metric) > the concept whose domain and definition fit
@@ -111,12 +115,12 @@ instructions:
       industry definition), and don't query data for it.
 
     ## 3. Read the node
-    - Run SELECT SYSTEM$GET_ONTOLOGY_TERM('<domain>.<node>') for the governed definition, formula, synonyms and
-      relationships (edges[] with relationshipType, direction and the neighbor nodes). Write a single quote in
-      a name as two ('').
-    - If that returns Term not found, or the domain or node name contains a dot, run
-      SELECT SYSTEM$GET_ONTOLOGY_TERM_LIST('<domain>', 'TERM') once, take the termId of the row with that name,
-      and read the node by termId. Only after that may you say the node isn't available.
+    - Run SELECT SYSTEM$GET_ONTOLOGY_TERM('<% parent %>.<subdomain>.<node>') for the governed definition,
+      formula, synonyms and relationships (edges[] with relationshipType, direction and the neighbor nodes).
+      Write a single quote in a name as two ('').
+    - If that returns Term not found, run
+      SELECT SYSTEM$GET_ONTOLOGY_TERM_LIST('<% parent %>.<subdomain>', 'TERM') once, take the termId of the row
+      with that name, and read the node by termId. Only after that may you say the node isn't available.
     - Keep its termId, and each edge's sourceTermId and targetTermId. Use those ids, not domain.node, for every
       later SYSTEM$GET_ONTOLOGY_TERM and SYSTEM$GET_ONTOLOGY_TERM_ASSETS call: name lookup isn't on in every
       account and breaks on names that contain a dot.

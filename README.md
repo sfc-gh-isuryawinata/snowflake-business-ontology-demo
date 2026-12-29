@@ -35,21 +35,22 @@ the question it was built for. It can't say:
 - how concepts relate (Refund reduces Finance revenue; Campaign scopes Marketing revenue);
 - anything that crosses two views (*recognized revenue by acquisition channel*).
 
-The ontology holds those answers once, in one governed place: four domains (`Retail Core` for shared
-entities, plus `Sales`, `Finance` and `Marketing`), 16 nodes, 17 relationships (some cross-domain) and
-17 links to tables, columns and semantic view members.
+The ontology holds those answers once, in one governed place: a parent domain (`Ontology Demo`) with four
+subdomains (`Retail Core` for shared entities, plus `Sales`, `Finance` and `Marketing`), 16 nodes, 17
+relationships (some cross-domain) and 17 links to tables, columns and semantic view members.
 
 ## What's in the repo
 | Path | Purpose |
 | --- | --- |
 | `sql/01_data.sql` | Deterministic sample data: orders, returns, campaigns, leads, engagement (dates relative to deploy day) |
 | `sql/02_semantic_views.sql` | One semantic view per department |
-| `ontology/*.json` | The ontology as code, one file per domain (applied in name order) |
+| `ontology/*.json` | The ontology as code, one file per subdomain (applied in name order) |
+| `scripts/instance.py` | Names for one copy of the demo (database, parent domain, app role, build integration) |
 | `scripts/demo.py` | Every deploy and teardown step except the comparison app; used by `deploy.sh` and the Workspace notebook |
 | `scripts/ontology.py` | Reconciles the live ontology with the JSON (`apply` / `destroy`); standard library only |
 | `scripts/sfexec.py` | Runs SQL through the active Snowpark session (Workspace) or the `snow` CLI (local) |
 | `sql/04_agents.sql` | Arms 1 and 2. Arm 2's spec is rendered by the Cortex Code `business-ontology` skill. (Step 3, the ontology, has no SQL file.) |
-| `cortex_sense/scope.yaml`, `scripts/sense.py` | Cortex Sense context `ONTOLOGY_DEMO.SENSE.RETAIL_360` (managing domain: Retail Core) |
+| `cortex_sense/scope.yaml`, `scripts/sense.py` | Cortex Sense context `<database>.SENSE.RETAIL_360` (managing domain: the copy's Retail Core) |
 | `sql/05_sense_agent.sql` | Arm 3 |
 | `app/` | React + TypeScript frontend, FastAPI backend, `app.yml` (Snowflake App Runtime manifest), `deploy_app.sh` |
 | `sql/06_app.sql` | App role, grants, build network rule + external access integration |
@@ -70,7 +71,31 @@ bash deploy.sh <connection> --with-sense             # + Cortex Sense context an
 bash deploy.sh <connection> --with-app               # + comparison app on Snowflake App Runtime (prints its URL)
 bash deploy.sh <connection> --teardown               # remove everything
 ```
-Add `--warehouse <name>` if you don't use `COMPUTE_WH`.
+Add `--warehouse <name>` if you don't use `COMPUTE_WH`, and `--instance <NAME>` to work on a separate copy
+(see below).
+
+### Running several copies at once
+Each `--instance` is an independent copy of the whole demo, so several people (or several customer demos)
+can share one account:
+
+```bash
+bash deploy.sh <connection> --instance ACME --with-app
+bash deploy.sh <connection> --instance GLOBEX --with-app
+bash deploy.sh <connection> --instance ACME --teardown   # GLOBEX is not touched
+```
+
+| Object | Unnamed copy | `--instance ACME` |
+| --- | --- | --- |
+| Ontology | `Ontology Demo` > Retail Core, Sales, Finance, Marketing | `Ontology Demo ACME` > the same four |
+| Database (data, semantic views, agents, Sense context, app) | `ONTOLOGY_DEMO` | `ONTOLOGY_DEMO_ACME` |
+| App role / build integration | `ONTOLOGY_DEMO_APP_ROLE` / `ONTOLOGY_DEMO_BUILD_EAI` | `ONTOLOGY_DEMO_ACME_APP_ROLE` / `ONTOLOGY_DEMO_ACME_BUILD_EAI` |
+
+The four departments are **subdomains** of each copy's parent domain, so every copy can have its own
+`Finance.Revenue` without clashing with another copy or with anyone else's top-level `Finance` domain.
+Scripts find a copy's domains by their parent, never by bare name, and teardown removes only that copy's
+subtree. Ontology search can't be restricted to a domain, so each copy's agents keep only results under
+their own parent (`Ontology Demo ACME.`), and each copy's app role can read only its own four subdomains.
+Instance names use letters, digits and `_`, and start with a letter.
 
 **Tear down with `--teardown` (or the notebook's teardown cell), never by running `sql/99_teardown.sql` alone.**
 Dropping the database by itself takes the app service, agents and Sense context data with it, but leaves the
@@ -86,7 +111,7 @@ role also needs `SNOWFLAKE.CORTEX_SENSE_BUILDER` and the notebook needs PyYAML (
 ### Idempotency
 Re-run `deploy.sh` as often as you like:
 - **Data** — tables are created if missing and loaded only when empty. Semantic views use `IF NOT EXISTS`, so ontology links stay valid.
-- **Ontology** — `ontology.py apply` reads the live graph and creates only missing domains, nodes, relationships and links. It approves drafts left by an interrupted run, then reads the graph back to verify. An interrupted run resumes cleanly.
+- **Ontology** — `ontology.py apply` reads the live graph and creates only the missing parent domain, subdomains, nodes, relationships and links. It approves drafts left by an interrupted run, then reads the graph back to verify. An interrupted run resumes cleanly.
 - **Cortex Sense** — `sense.py apply` writes the scope and queues a (paid) build only when the stored scope differs from `scope.yaml`. Use `--rebuild` to force one.
 - **Agents and app** — `CREATE OR REPLACE AGENT` keeps the agents in sync with the files. `deploy_app.sh` runs `snow app deploy`, which builds on Snowflake and converges the application service to `app/app.yml`.
 
@@ -103,7 +128,7 @@ For frontend hot reload, run `npm run dev` (it proxies `/api` to port 8080).
 ## Timing: deploy the day before
 - **Ontology search indexes new nodes and new domain grants asynchronously** (can take hours). Until then,
   arms 2 and 3 say they can't find a governed definition. They do this correctly, without inventing one.
-- **The Cortex Sense build runs in the background** (minutes to hours). Check it with `python3 scripts/sense.py status -c <conn>`.
+- **The Cortex Sense build runs in the background** (minutes to hours). Check it with `python3 scripts/sense.py status -c <conn> [--instance NAME]`.
 
 ## Running the demo
 Open the app URL (Snowflake sign-in) and use the preset questions:
@@ -133,10 +158,15 @@ summarises which arms disclosed their definition.
 - **Why `DATA_AGENT_RUN`, not the agents REST API.** The REST `agent:run` endpoint, the SQL API and CoWork
   currently return no Business Ontology results. The backend therefore calls `SNOWFLAKE.CORTEX.DATA_AGENT_RUN`
   over a driver session, using the OAuth token Snowflake App Runtime mounts at `/snowflake/session/token`.
-- **Owner's rights.** The app runs as `ONTOLOGY_DEMO_APP_ROLE` (`deploy_app.sh` deploys as that role, so it owns the service), so every viewer sees the same answers.
-  That role has READ on the four ontology domains and USAGE on the Sense context, agents and data
-  (`sql/06_app.sql`). To let others open the app, grant their role `USAGE ON APPLICATION SERVICE ONTOLOGY_DEMO.APP.COMPARISON_APP`.
-- **One managing domain per Sense context.** `RETAIL_360` is managed by `Retail Core`. Department
+- **Owner's rights.** The app runs as the copy's app role (`ONTOLOGY_DEMO_APP_ROLE`, or `ONTOLOGY_DEMO_<NAME>_APP_ROLE`); `deploy_app.sh` deploys as that role, so it owns the service, and every viewer sees the same answers.
+  That role has READ on its copy's four ontology subdomains and USAGE on that copy's Sense context, agents and data
+  (`sql/06_app.sql`). To let others open the app, grant their role `USAGE ON APPLICATION SERVICE <database>.APP.COMPARISON_APP`.
+- **One manifest, many copies.** `app/app.yml` describes the unnamed copy. For `--instance NAME`, `deploy_app.sh`
+  stages a copy of `app/` whose `app.yml` names `ONTOLOGY_DEMO_<NAME>` and deploys from there; the app reads
+  `DEMO_DATABASE` to find its own copy's agents.
+- **Domain grants on subdomains.** A grant on a parent domain doesn't reach its subdomains, so `sql/06_app.sql`
+  grants READ on each one: `GRANT READ ON ONTOLOGY DOMAIN "Ontology Demo ACME"."Finance" TO ROLE ...`.
+- **One managing domain per Sense context.** `RETAIL_360` is managed by its copy's `Retail Core` subdomain. Department
   definitions reach arm 3 through its `business_ontology` search tool.
 - **App hardening.** Agent text is rendered as Markdown with raw HTML skipped, and the backend sends a
   strict Content-Security-Policy. No credentials reach the browser. The container runs as a non-root user,

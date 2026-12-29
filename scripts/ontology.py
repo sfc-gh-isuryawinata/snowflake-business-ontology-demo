@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Reconcile the demo's Business Ontology domains against ontology/*.json.
+"""Reconcile one demo copy's Business Ontology domains against ontology/*.json.
 
-    python3 scripts/ontology.py apply   -c <connection>   # create whatever is missing
-    python3 scripts/ontology.py destroy -c <connection>   # remove every demo domain
+    python3 scripts/ontology.py apply   -c <connection> [--instance NAME]   # create whatever is missing
+    python3 scripts/ontology.py destroy -c <connection> [--instance NAME]   # remove this copy's domains
 
-Each JSON file is one domain. Files are applied in name order (01_retail_core first), so a domain
-can reference nodes of an earlier one as "Domain.Node"; a bare name means "this domain".
+The copy's domains are nested: a parent domain ("Ontology Demo", or "Ontology Demo <NAME>") holds one
+subdomain per JSON file (Retail Core, Sales, Finance, Marketing). Another copy, or anyone else's
+top-level "Sales", is never touched. Files are applied in name order (01_retail_core first), so a
+domain can reference nodes of an earlier one as "Domain.Node"; a bare name means "this domain".
 
 In a Snowsight Workspace notebook, call the functions with the active session instead:
 
-    import ontology; ontology.apply_all(); ontology.destroy_all()
+    import ontology; ontology.apply_all(instance="ACME"); ontology.destroy_all(instance="ACME")
 
 `apply` is idempotent: it reads the live ontology first and only writes the domains, nodes,
 relationships and representations that are missing. Nodes left as drafts by an interrupted run
@@ -23,14 +25,16 @@ import json
 import pathlib
 import sys
 
+from instance import Instance
 from sfexec import Runner
 
 SPEC_DIR = pathlib.Path(__file__).resolve().parent.parent / "ontology"
 
 
 class Ontology:
-    def __init__(self, connection=None, session=None):
+    def __init__(self, connection=None, session=None, instance=None):
         self.runner = Runner(connection, session)
+        self.instance = instance or Instance()
 
     def call(self, sql, check=True):
         """Run one statement returning a single SYSTEM$ JSON value; return it parsed."""
@@ -59,28 +63,46 @@ def asset_key(term_id, ref):
             (ref.get("subObjectName") or "").upper())
 
 
-def load_specs():
-    return [json.loads(p.read_text()) for p in sorted(SPEC_DIR.glob("*.json"))]
+def load_specs(instance=None):
+    """The JSON specs, with object references pointed at this copy's database."""
+    db = (instance or Instance()).db
+    specs = [json.loads(p.read_text()) for p in sorted(SPEC_DIR.glob("*.json"))]
+    for spec in specs:
+        for rep in spec["representations"]:
+            fqn = rep["ref"]["fqn"]
+            rep["ref"]["fqn"] = db + fqn[len("ONTOLOGY_DEMO"):] if fqn.startswith("ONTOLOGY_DEMO.") else fqn
+    return specs
+
+
+def domain_ids(db):
+    """(parent id or None, {child name: id}) for this copy, from the domain list."""
+    domains = db.call("SELECT SYSTEM$GET_ONTOLOGY_SUMMARY()").get("domains", [])
+    parent = next((d.get("domainId") or d.get("id") for d in domains
+                   if d.get("name") == db.instance.parent and not d.get("parentDomainId")), None)
+    children = {d.get("name"): d.get("domainId") or d.get("id") for d in domains
+                if parent and str(d.get("parentDomainId")) == str(parent)}
+    return parent, children
 
 
 def load_state(db, specs):
-    """Live state of every demo domain: domain ids, node ids by 'Domain.Node', edges, links."""
-    summary = db.call("SELECT SYSTEM$GET_ONTOLOGY_SUMMARY()")
-    by_name = {d.get("name"): d.get("domainId") or d.get("id") for d in summary.get("domains", [])}
-    state = {"domains": {}, "active": {}, "drafts": {}, "edges": set(), "assets": set()}
+    """Live state of this copy's domains: ids, node ids by 'Domain.Node', edges, links."""
+    parent, children = domain_ids(db)
+    state = {"parent": parent, "domains": {}, "active": {}, "drafts": {}, "edges": set(), "assets": set()}
     for spec in specs:
         name = spec["domain"]
-        if by_name.get(name) is None:
+        if children.get(name) is None:
             continue
-        state["domains"][name] = by_name[name]
-        for t in db.call(f"SELECT SYSTEM$GET_ONTOLOGY_TERM_LIST({lit(name)})").get("terms", []):
-            if t.get("domain") == name:
+        dom_id = str(children[name])
+        state["domains"][name] = dom_id
+        # Reads go by domain id: a child's bare name is shared with other copies.
+        for t in db.call(f"SELECT SYSTEM$GET_ONTOLOGY_TERM_LIST({lit(dom_id)})").get("terms", []):
+            if str(t.get("domainId")) == dom_id:
                 state["active"][f"{name}.{t['name']}"] = t["termId"]
-        for t in db.call(f"SELECT SYSTEM$GET_ONTOLOGY_TERM_DRAFTS({lit(name)}, '500', '0')").get("terms", []):
-            if t.get("draftKind") != "EDIT" and t.get("status") == "DRAFT" and t.get("domain", name) == name:
+        for t in db.call(f"SELECT SYSTEM$GET_ONTOLOGY_TERM_DRAFTS({lit(dom_id)}, '500', '0')").get("terms", []):
+            if t.get("draftKind") != "EDIT" and t.get("status") == "DRAFT":
                 state["drafts"][f"{name}.{t['name']}"] = t["termId"]
         graph = db.call("SELECT SYSTEM$GET_ONTOLOGY_GRAPH("
-                        + lit({"domainName": name, "includeAssociations": True}) + ")")
+                        + lit({"domainId": dom_id, "includeAssociations": True}) + ")")
         state["edges"] |= {(r["sourceTermId"], r["targetTermId"], r["relationshipType"])
                            for r in graph.get("relationships", [])}
         state["assets"] |= {asset_key(a["termId"], a) for a in graph.get("associations", [])}
@@ -101,16 +123,23 @@ def create_relationship(db, src, tgt, typ, label):
 def apply(db, specs):
     state = load_state(db, specs)
     ids = dict(state["active"])
+    parent = db.instance.parent
+    if state["parent"] is None:
+        db.call(f"SELECT SYSTEM$CREATE_ONTOLOGY_DOMAIN({lit(parent)}, "
+                f"{lit('Business Ontology demo: shared retail core and department definitions')})")
+        print(f"+ domain {parent}")
+    else:
+        print(f"= domain {parent}")
 
-    # Domains and nodes, in file order so cross-domain targets exist before they're referenced.
+    # Subdomains and nodes, in file order so cross-domain targets exist before they're referenced.
     for spec in specs:
         name = spec["domain"]
         if name in state["domains"]:
-            print(f"= domain {name}")
+            print(f"= domain {parent}.{name}")
         else:
             state["domains"][name] = db.call(
-                f"SELECT SYSTEM$CREATE_ONTOLOGY_DOMAIN({lit(name)}, {lit(spec['description'])})")["domainId"]
-            print(f"+ domain {name}")
+                f"SELECT SYSTEM$CREATE_ONTOLOGY_DOMAIN({lit(db.instance.domain(name))}, {lit(spec['description'])})")["domainId"]
+            print(f"+ domain {parent}.{name}")
         to_approve = []
         for node in spec["nodes"]:
             key = f"{name}.{node['name']}"
@@ -161,7 +190,8 @@ def apply(db, specs):
     if missing or lost_edges or lost_assets:
         raise RuntimeError(f"read-back mismatch: missing nodes {missing}, "
                            f"{len(lost_edges)} edges and {len(lost_assets)} links not found")
-    print(f"ok: {len(specs)} domains, {len(want_nodes)} nodes, {len(want_edges)} edges, {len(want_assets)} links")
+    print(f"ok: {parent}: {len(specs)} domains, {len(want_nodes)} nodes, {len(want_edges)} edges, "
+          f"{len(want_assets)} links")
 
 
 REF_FIELDS = ("fqn", "objectName", "dimensionName", "subObjectType", "entityQualifier", "subObjectName")
@@ -173,8 +203,9 @@ OBJECT_TYPE_TO_REF = {"TABLE": "TABLE", "VIEW": "VIEW", "COLUMN": "COLUMN", "SEM
 def destroy(db, specs):
     state = load_state(db, specs)
     ids = {**state["drafts"], **state["active"]}
-    if not state["domains"]:
-        print("= no demo domains present")
+    parent = db.instance.parent
+    if state["parent"] is None:
+        print(f"= no domain {parent}")
         return
     # Dependents first: a node with links or edges can't be deleted, nor a domain with nodes.
     # Read them live rather than from the JSON, so links added outside this repo are removed too.
@@ -186,6 +217,11 @@ def destroy(db, specs):
                 continue  # external or redacted reference: can't be addressed safely
             ref = {"refType": ref_type, **{k: a[k] for k in REF_FIELDS if a.get(k)}}
             db.call(f"SELECT SYSTEM$DELETE_ONTOLOGY_ASSOCIATION({lit(term_id)}, {lit(ref)})", check=False)
+        # Draft links (Cortex Sense builds propose some in the managing domain) aren't in the asset list,
+        # and they block the node delete too.
+        drafts = db.call(f"SELECT SYSTEM$GET_ONTOLOGY_ASSOCIATION_DRAFTS({lit(term_id)})", check=False)
+        for d in drafts.get("associationDrafts", []):
+            db.call(f"SELECT SYSTEM$DELETE_ONTOLOGY_ASSOCIATION_DRAFT({lit(d['associationDraftId'])})", check=False)
     for src, tgt, _ in state["edges"]:
         db.call(f"SELECT SYSTEM$DELETE_ONTOLOGY_RELATIONSHIP({lit(src)}, {lit(tgt)})", check=False)
     for spec in reversed(specs):
@@ -195,28 +231,39 @@ def destroy(db, specs):
         for key, term_id in ids.items():
             if key.startswith(name + "."):
                 db.call(f"SELECT SYSTEM$DELETE_ONTOLOGY_TERM({lit(term_id)})")
-                print(f"- node {key}")
+                print(f"- node {parent}.{key}")
         db.call(f"SELECT SYSTEM$DELETE_ONTOLOGY_DOMAIN({lit(str(state['domains'][name]))})")
-        print(f"- domain {name}")
+        print(f"- domain {parent}.{name}")
+    # The parent goes last, and only once nothing is left under it (another subdomain added by hand
+    # is kept, and so is the parent).
+    _, children = domain_ids(db)
+    if children:
+        print(f"! kept {parent}: it still holds {', '.join(sorted(children))}")
+        return
+    db.call(f"SELECT SYSTEM$DELETE_ONTOLOGY_DOMAIN({lit(str(state['parent']))})")
+    print(f"- domain {parent}")
 
 
-def apply_all(connection=None, session=None):
-    """Create whatever is missing (Workspace: no arguments uses the active session)."""
-    apply(Ontology(connection, session), load_specs())
+def apply_all(connection=None, session=None, instance=None):
+    """Create whatever is missing (Workspace: no connection uses the active session)."""
+    inst = instance if isinstance(instance, Instance) else Instance(instance)
+    apply(Ontology(connection, session, inst), load_specs(inst))
 
 
-def destroy_all(connection=None, session=None):
-    """Remove every demo domain and everything in it."""
-    destroy(Ontology(connection, session), load_specs())
+def destroy_all(connection=None, session=None, instance=None):
+    """Remove this copy's parent domain and everything under it."""
+    inst = instance if isinstance(instance, Instance) else Instance(instance)
+    destroy(Ontology(connection, session, inst), load_specs(inst))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=["apply", "destroy"])
     parser.add_argument("-c", "--connection", required=True, help="snow CLI connection name")
+    parser.add_argument("--instance", help="name of this demo copy (default: the unnamed copy)")
     args = parser.parse_args()
     try:
-        (apply_all if args.action == "apply" else destroy_all)(args.connection)
+        (apply_all if args.action == "apply" else destroy_all)(args.connection, instance=args.instance)
     except RuntimeError as err:
         sys.exit(f"error: {err}")
 
