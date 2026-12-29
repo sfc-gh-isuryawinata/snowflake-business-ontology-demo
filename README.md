@@ -35,7 +35,7 @@ the question it was built for. It can't say:
 - how concepts relate (Refund reduces Finance revenue; Campaign scopes Marketing revenue);
 - anything that crosses two views (*recognized revenue by acquisition channel*).
 
-The ontology holds those answers once, in one governed place: a parent domain (`Ontology Demo`) with four
+The ontology holds those answers once, in one governed place: a parent domain (`Retail-360`) with four
 subdomains (`Retail Core` for shared entities, plus `Sales`, `Finance` and `Marketing`), 16 nodes, 17
 relationships (some cross-domain) and 17 links to tables, columns and semantic view members.
 
@@ -86,7 +86,7 @@ bash deploy.sh <connection> --instance ACME --teardown   # GLOBEX is not touched
 
 | Object | Unnamed copy | `--instance ACME` |
 | --- | --- | --- |
-| Ontology | `Ontology Demo` > Retail Core, Sales, Finance, Marketing | `Ontology Demo ACME` > the same four |
+| Ontology | `Retail-360` > Retail Core, Sales, Finance, Marketing | `Retail-360-ACME` > the same four |
 | Database (data, semantic views, agents, Sense context, app) | `ONTOLOGY_DEMO` | `ONTOLOGY_DEMO_ACME` |
 | App role / build integration | `ONTOLOGY_DEMO_APP_ROLE` / `ONTOLOGY_DEMO_BUILD_EAI` | `ONTOLOGY_DEMO_ACME_APP_ROLE` / `ONTOLOGY_DEMO_ACME_BUILD_EAI` |
 
@@ -94,7 +94,7 @@ The four departments are **subdomains** of each copy's parent domain, so every c
 `Finance.Revenue` without clashing with another copy or with anyone else's top-level `Finance` domain.
 Scripts find a copy's domains by their parent, never by bare name, and teardown removes only that copy's
 subtree. Ontology search can't be restricted to a domain, so each copy's agents keep only results under
-their own parent (`Ontology Demo ACME.`), and each copy's app role can read only its own four subdomains.
+their own parent (`Retail-360-ACME.`), and each copy's app role can read only its own four subdomains.
 Instance names use letters, digits and `_`, and start with a letter.
 
 **Tear down with `--teardown` (or the notebook's teardown cell), never by running `sql/99_teardown.sql` alone.**
@@ -165,7 +165,7 @@ summarises which arms disclosed their definition.
   stages a copy of `app/` whose `app.yml` names `ONTOLOGY_DEMO_<NAME>` and deploys from there; the app reads
   `DEMO_DATABASE` to find its own copy's agents.
 - **Domain grants on subdomains.** A grant on a parent domain doesn't reach its subdomains, so `sql/06_app.sql`
-  grants READ on each one: `GRANT READ ON ONTOLOGY DOMAIN "Ontology Demo ACME"."Finance" TO ROLE ...`.
+  grants READ on each one: `GRANT READ ON ONTOLOGY DOMAIN "Retail-360-ACME"."Finance" TO ROLE ...`.
 - **One managing domain per Sense context.** `RETAIL_360` is managed by its copy's `Retail Core` subdomain. Department
   definitions reach arm 3 through its `business_ontology` search tool.
 - **App hardening.** Agent text is rendered as Markdown with raw HTML skipped, and the backend sends a

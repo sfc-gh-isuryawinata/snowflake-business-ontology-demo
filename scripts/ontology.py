@@ -4,7 +4,7 @@
     python3 scripts/ontology.py apply   -c <connection> [--instance NAME]   # create whatever is missing
     python3 scripts/ontology.py destroy -c <connection> [--instance NAME]   # remove this copy's domains
 
-The copy's domains are nested: a parent domain ("Ontology Demo", or "Ontology Demo <NAME>") holds one
+The copy's domains are nested: a parent domain ("Retail-360", or "Retail-360-<NAME>") holds one
 subdomain per JSON file (Retail Core, Sales, Finance, Marketing). Another copy, or anyone else's
 top-level "Sales", is never touched. Files are applied in name order (01_retail_core first), so a
 domain can reference nodes of an earlier one as "Domain.Node"; a bare name means "this domain".
@@ -209,6 +209,15 @@ def destroy(db, specs):
         return
     # Dependents first: a node with links or edges can't be deleted, nor a domain with nodes.
     # Read them live rather than from the JSON, so links added outside this repo are removed too.
+    # Links to objects that were already dropped come back with no fqn, so also delete every link the
+    # JSON declares, by the reference it was created with.
+    declared = {}
+    for spec in specs:
+        for rep in spec["representations"]:
+            declared.setdefault(f"{spec['domain']}.{rep['node']}", []).append(rep["ref"])
+    for key, term_id in ids.items():
+        for ref in declared.get(key, []):
+            db.call(f"SELECT SYSTEM$DELETE_ONTOLOGY_ASSOCIATION({lit(term_id)}, {lit(ref)})", check=False)
     for term_id in ids.values():
         assets = db.call(f"SELECT SYSTEM$GET_ONTOLOGY_TERM_ASSETS({lit(term_id)}, '')", check=False)
         for a in assets.get("assets", []):

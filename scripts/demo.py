@@ -5,9 +5,9 @@
     python3 scripts/demo.py teardown -c <connection> [--instance NAME] [--with-sense]
 
 Each --instance is an independent copy: its own database (ONTOLOGY_DEMO_<NAME>) and its own nested
-ontology domains ("Ontology Demo <NAME>" > Retail Core, Sales, Finance, Marketing), so several copies
+ontology domains ("Retail-360-<NAME>" > Retail Core, Sales, Finance, Marketing), so several copies
 can run side by side and be torn down one at a time. Without --instance the copy is ONTOLOGY_DEMO /
-"Ontology Demo".
+"Retail-360".
 
 In a Snowsight Workspace notebook (active session, no connection needed):
 

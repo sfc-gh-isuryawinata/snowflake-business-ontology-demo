@@ -4,7 +4,7 @@
 #   bash deploy.sh <connection> [options]
 #     --instance <NAME>    which copy of the demo (default: the unnamed copy). Each copy has its own
 #                          database ONTOLOGY_DEMO_<NAME> and nested ontology domains
-#                          "Ontology Demo <NAME>" > Retail Core / Sales / Finance / Marketing,
+#                          "Retail-360-<NAME>" > Retail Core / Sales / Finance / Marketing,
 #                          so several copies can run side by side.
 #     --warehouse <name>   warehouse for agents, Sense build and app (default COMPUTE_WH)
 #     --with-sense         Cortex Sense context + third agent (needs SNOWFLAKE.CORTEX_SENSE_BUILDER, PyYAML)

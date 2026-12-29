@@ -1,7 +1,7 @@
 """Names for one copy (instance) of the demo, so several copies can run side by side in one account.
 
-    Instance()        -> database ONTOLOGY_DEMO,      ontology parent domain "Ontology Demo"
-    Instance("ACME")  -> database ONTOLOGY_DEMO_ACME, ontology parent domain "Ontology Demo ACME"
+    Instance()        -> database ONTOLOGY_DEMO,      ontology parent domain "Retail-360"
+    Instance("ACME")  -> database ONTOLOGY_DEMO_ACME, ontology parent domain "Retail-360-ACME"
 
 Every copy has its own database (data, semantic views, agents, Cortex Sense context, app), app role and
 build integration. Its four ontology domains (Retail Core, Sales, Finance, Marketing) are subdomains of
@@ -20,13 +20,13 @@ class Instance:
         self.name = name
         suffix = f"_{name}" if name else ""
         self.db = f"ONTOLOGY_DEMO{suffix}"
-        self.parent = f"Ontology Demo {name}" if name else "Ontology Demo"
+        self.parent = f"Retail-360-{name}" if name else "Retail-360"
         self.app_role = f"{self.db}_APP_ROLE"
         self.build_eai = f"{self.db}_BUILD_EAI"
         self.app = f"{self.db}.APP.COMPARISON_APP"
 
     def domain(self, child):
-        """Full path of one of this copy's ontology domains, e.g. 'Ontology Demo.Sales'."""
+        """Full path of one of this copy's ontology domains, e.g. 'Retail-360.Sales'."""
         return f"{self.parent}.{child}"
 
     def variables(self, warehouse="COMPUTE_WH"):
